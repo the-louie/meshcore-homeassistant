@@ -23,12 +23,19 @@ def _pad(data: bytes, size: int) -> bytes:
     return data + bytes(size - len(data))
 
 
+def _battery_byte(mv) -> int:
+    """mccontrol-cli `mcc3.alive_battery_byte`: 0 for no reading, else 1..255."""
+    if not mv:
+        return 0
+    return max(1, min(255, (mv - mcc3.ALIVE_BATTERY_BASE_MV) // mcc3.ALIVE_BATTERY_STEP_MV))
+
+
 def seal_alive(key: bytes, f: dict, nonce: bytes) -> str:
     plain = (
         struct.pack("<IIIIII", f["boot"], f["sequence"], f["uptime"], f["clock"], f["last_counter"], f["interval"])
         + bytes([f["flags"], f["mesh"]])
         + bytes.fromhex(f["fingerprint"])
-        + bytes([f["via"], 0])
+        + bytes([f["via"], _battery_byte(f.get("battery_mv"))])
         + _lp(f["version"], 31)
         + _lp(f["region"].lower(), 29)
         + _lp(f["name"], 32)

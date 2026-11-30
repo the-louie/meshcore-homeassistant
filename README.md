@@ -8,7 +8,7 @@ Each of your nodes becomes a device in Home Assistant, with:
 
 | Entity | Notes |
 |---|---|
-| Battery voltage | Volts. Nodes without Wi-Fi report it in their announce; a node with Wi-Fi shows it after **Read battery now** or **Refresh** |
+| Battery voltage | Volts. Nodes without Wi-Fi report it in their announce, nodes with Wi-Fi in their alive message from lou-21 (older ones after **Read battery now** or **Refresh**) |
 | Battery | Percent, estimated from the voltage. Li-ion by default; LiFePO4 or none per node in the options |
 | Uptime | At the time of the node's last message |
 | Firmware | The version the node reports |

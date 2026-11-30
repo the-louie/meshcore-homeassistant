@@ -142,7 +142,7 @@ class LouHub:
                 sequence=fields["sequence"],
                 uptime=fields["uptime"],
                 clock=clock,
-                battery_mv=None,  # the alive message carries no battery reading
+                battery_mv=fields["battery_mv"],  # lou-21; None from older nodes
                 last_heard=heard,
                 extra={"region": fields["region"], "relay": fields["relay"], "last_counter": fields["last_counter"]},
             )

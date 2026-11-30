@@ -51,6 +51,14 @@
   ],
   "alive_plaintext": 160,
   "alive_size": 189,
+  "alive_battery": {
+   "at": 31,
+   "base_mv": 2500,
+   "step_mv": 20,
+   "none": 0,
+   "max": 255,
+   "from": 21
+  },
   "max_command": 160,
   "mesh_request": 136,
   "mesh_command_field": 58,
@@ -481,6 +489,7 @@
     "mesh": 2,
     "fingerprint": "ED54A59F",
     "via": 0,
+    "battery_mv": null,
     "relay": false,
     "version": "lou-20",
     "region": "se-jkp",
@@ -518,6 +527,7 @@
     "mesh": 0,
     "fingerprint": "ED54A59F",
     "via": 1,
+    "battery_mv": null,
     "relay": false,
     "version": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
     "region": "",
@@ -555,12 +565,52 @@
     "mesh": 2,
     "fingerprint": "ED54A59F",
     "via": 0,
+    "battery_mv": null,
     "relay": true,
     "version": "lou-20",
     "region": "se-jkp",
     "name": "SE-JKG-LOUTEST"
    },
    "payload": "QUJDREVGR0hJSktMTcKsgZgRwCG-jnmCHsNnrGFJCZCDxwZD2DVED2U1jdau0qGsEspyB_l84v4hY0VC-JgaFLxOrv2pVKeWFbl1K9IlA2-aT_WICCmLsLs_iTU3Ii3qc1nFTabPBfsAVW22JGZafnc-QkfZcUntIIotQtREI5bAXY_qvEYyW1Dolovk90B9e38Mnyg55P1ikIKJyt-7_96uc5d0GbRVomR5hATDB90zdMcTMDe3tFQ7gv7H"
+  },
+  {
+   "name": "battery 3920 mV: byte 31 is 71 (lou-21)",
+   "fields": {
+    "boot": 3,
+    "sequence": 3,
+    "uptime": 3600,
+    "clock": 1795000000,
+    "last_counter": 7,
+    "interval": 900,
+    "flags": 11,
+    "mesh": 2,
+    "fingerprint": "ED54A59F",
+    "via": 0,
+    "version": "lou-21",
+    "region": "se-jkp",
+    "name": "SE-JKG-LOUTEST",
+    "battery_mv": 3920
+   },
+   "nonce": "434445464748494A4B4C4D4E",
+   "topic": "mcc/alive/4FD099CCD47D7893DFE9EC24414ECB0D9B5420232AAD30D91C465BE33CBE65C4",
+   "opened": {
+    "boot": 3,
+    "sequence": 3,
+    "uptime": 3600,
+    "clock": 1795000000,
+    "last_counter": 7,
+    "interval": 900,
+    "flags": 11,
+    "mesh": 2,
+    "fingerprint": "ED54A59F",
+    "via": 0,
+    "battery_mv": 3920,
+    "relay": false,
+    "version": "lou-21",
+    "region": "se-jkp",
+    "name": "SE-JKG-LOUTEST"
+   },
+   "payload": "QUNERUZHSElKS0xNTheBy90fK7eZw6lUYvgAB96xigkHLVy8VqUB1OwzLc3-34dRzOtAniJFp0ib86NRQh7Pg6xSRaBlVtXgAT6hNgGPtVpKXJpBKERj1x8uzcx8kWpwonmMnfqE_gFik8FlxywtRSIqlniGlsmqs2M_Uytwz35Q8KA5YDB4fpMM0w29WPFMFHFiMTaXiJE3xEUNbirxrVb1p_nO37AQ9cmfBAMQL8eeH0XHt1aTzTfBdu8r"
   }
  ],
  "refusals": [

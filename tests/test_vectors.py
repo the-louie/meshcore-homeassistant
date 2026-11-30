@@ -1,5 +1,5 @@
 """The vendored opening code against mccontrol-spec's vectors (tests/vectors, a copy of the spec's
-v0.6.1 files, pinned by MANIFEST.sha256), the way mccontrol-cli pins its own copy."""
+848e8b3 files, pinned by MANIFEST.sha256), the way mccontrol-cli pins its own copy."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_the_vectors_are_the_specs_unchanged():
     assert set(pinned) == {"key-backup-vectors.json", "malive-vectors.json", "mcc3-vectors.json"}
     for name, digest in pinned.items():
         assert hashlib.sha256((VECTORS / name).read_bytes()).hexdigest() == digest, name
-    assert (VECTORS / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec v0.6.1")
+    assert (VECTORS / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 848e8b3")
 
 
 # -- the key backup file ---------------------------------------------------------------------
@@ -124,6 +124,13 @@ def test_alive_vectors_open(v):
     assert opener.alive(k["public"]["node"], v["payload"]) == ("ours", v["opened"])
     # the test helper seals exactly what the node does
     assert seal_alive(key, v["fields"], bytes.fromhex(v["nonce"])) == v["payload"]
+
+
+def test_the_alive_battery_byte():
+    c = M3["constants"]["alive_battery"]
+    assert (c["at"], c["base_mv"], c["step_mv"], c["none"]) == (31, mcc3.ALIVE_BATTERY_BASE_MV, mcc3.ALIVE_BATTERY_STEP_MV, 0)
+    with_battery = [v for v in M3["alive"] if v["opened"]["battery_mv"] is not None]
+    assert with_battery and with_battery[0]["opened"]["battery_mv"] == 3920
 
 
 @pytest.mark.parametrize("v", M3["alive"][:1], ids=lambda v: v["name"])

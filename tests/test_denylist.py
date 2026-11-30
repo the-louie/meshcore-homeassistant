@@ -1,5 +1,5 @@
 """The deny list and the command table, read from the spec's data files (lou/spec, a copy of
-mccontrol-spec v0.6.1 pinned by its MANIFEST.sha256). The cases are mccontrol-cli's
+mccontrol-spec 848e8b3 pinned by its MANIFEST.sha256). The cases are mccontrol-cli's
 tests/test_denylist.py, which has a twin in the firmware's test_mqtt_control."""
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ def test_the_spec_files_are_the_specs_unchanged():
     for name, digest in pinned.items():
         assert hashlib.sha256((SPEC / name).read_bytes()).hexdigest() == digest, name
     assert {p.name for p in SPEC.iterdir() if p.is_file()} == set(pinned) | {"MANIFEST.sha256", "SOURCE"}
-    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec v0.6.1")
+    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 848e8b3")
 
 
 def test_the_tuning_writes_and_every_harmless_read_travel():

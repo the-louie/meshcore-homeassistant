@@ -6,6 +6,6 @@ Vendored from mccontrol-cli (github.com/sweden-mesh/mccontrol-cli, commit bfb149
 opening what a node seals to its owner and sealing a command to one node on the MQTT road.
 The wire format is mccontrol-spec's (`docs/protocol.md` sections 12.1 to 12.8,
 `docs/wire-format-mcc3.md`); `tests/test_vectors.py` pins these functions to the spec's
-vectors (v0.6.1), as mccontrol-cli pins its own copy. The deny list, the command table and
+vectors (848e8b3), as mccontrol-cli pins its own copy. The deny list, the command table and
 the result texts are the spec's own data files, in `spec/`, read as they are.
 """

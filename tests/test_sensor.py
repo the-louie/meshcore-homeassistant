@@ -72,6 +72,13 @@ async def test_a_wifi_node_from_its_alive(hass, config_entry, mqtt_client, file_
     assert dr.async_get(hass).async_get_device(identifiers={(DOMAIN, NODE)}).model == "lou node with Wi-Fi"
 
 
+async def test_a_lou21_wifi_node_shows_the_battery_from_its_alive(hass, config_entry, mqtt_client, file_upload_ready):
+    hub = await _setup(hass, config_entry)
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, dict(ALIVE, battery_mv=3920))))
+    assert hass.states.get(_entity(hass, NODE, "battery_voltage")).state == "3.92"
+    assert hass.states.get(_entity(hass, NODE, "battery")).state not in (STATE_UNKNOWN, None)
+
+
 async def test_others_nodes_make_no_device_and_later_ones_appear(hass, config_entry, mqtt_client, file_upload_ready):
     hub = await _setup(hass, config_entry)
     await _deliver(
