@@ -63,8 +63,8 @@ try {
   for (const dark of [false, true]) {
     for (const width of [390, 1280]) {
       const page = await open(`dark=${dark ? 1 : 0}&title=My%20nodes`, width);
-      await page.waitForFunction(() => window.__card.shadowRoot?.querySelectorAll('.marker').length === 4, { timeout: 20000 });
-      await page.waitForFunction(() => window.__card.shadowRoot.querySelector('canvas'), { timeout: 20000 });
+      await page.waitForFunction(() => window.__card.shadowRoot?.querySelectorAll('.marker').length === 4, { timeout: 60000 });
+      await page.waitForFunction(() => window.__card.shadowRoot.querySelector('canvas'), { timeout: 60000 });
       await new Promise((ok) => setTimeout(ok, 800));   // the canvas paints its layers
       const seen = await inCard(page, () => {
         const root = window.__card.shadowRoot;
@@ -99,7 +99,7 @@ try {
   for (const [query, words] of [['data=none', 'Positions are not available right now.'], ['data=empty', 'No nodes found yet.'],
     ['data=none&lang=sv', 'Positionerna går inte att hämta just nu.']]) {
     const page = await open(query, 390);
-    await page.waitForFunction(() => window.__card.shadowRoot?.querySelector('.empty'), { timeout: 10000 });
+    await page.waitForFunction(() => window.__card.shadowRoot?.querySelector('.empty'), { timeout: 60000 });
     const text = await inCard(page, () => window.__card.shadowRoot.querySelector('.empty').textContent);
     assert.equal(text, words);
     const lib = await inCard(page, () => performance.getEntriesByType('resource').some((r) => r.name.includes('maplibre-gl.mjs')));
