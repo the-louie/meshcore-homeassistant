@@ -1,13 +1,14 @@
 # meshcore-homeassistant
 
 A Home Assistant integration that shows the battery and state of your own MeshCore
-repeaters running the lou firmware (MeshCore-lou, lou-20 and later).
+repeaters running the lou firmware (MeshCore-lou, lou-20 and later), and lets you command
+those with Wi-Fi.
 
 Each of your nodes becomes a device in Home Assistant, with:
 
 | Entity | Notes |
 |---|---|
-| Battery voltage | Volts. Only nodes without Wi-Fi report it (in their announce); a node with Wi-Fi shows unknown |
+| Battery voltage | Volts. Nodes without Wi-Fi report it in their announce; a node with Wi-Fi shows it after **Read battery now** or **Refresh** |
 | Battery | Percent, estimated from the voltage. Li-ion by default; LiFePO4 or none per node in the options |
 | Uptime | At the time of the node's last message |
 | Firmware | The version the node reports |
@@ -15,24 +16,93 @@ Each of your nodes becomes a device in Home Assistant, with:
 | Heard by Observer, SNR at the Observer, Hops to the Observer | Nodes without Wi-Fi only: the Observer that caught the announce |
 | Clock set | Whether the node's clock is set |
 
+A node with Wi-Fi also has:
+
+| Entity | Notes |
+|---|---|
+| Reboot (button) | Sends `reboot` |
+| Read battery now (button) | Sends `get sensors` and fills Battery voltage |
+| Refresh (button) | Sends `get stats`, then `neighbors`, and fills the five sensors below |
+| Relay (switch) | On sends `set relay own`, off sends `set relay off`. The state is what the node's alive message says |
+| Neighbours, Noise floor, Packets sent, Packets received, Receive errors, Airtime sending, Airtime receiving | Diagnostic; unknown until the first Refresh. The neighbour list is the newest part only: the node cuts it at about 134 characters |
+| Last command | The last command and what became of it: answered, refused (with the reason), or no answer after 20 seconds. Its attributes hold the reply; its history is the command log |
+
+A button press or a switch that is refused or gets no answer also makes a notification.
+No answer is not a refusal: the node may still have run the command.
+
+A node without Wi-Fi has sensors only in this version.
+
 A node with Wi-Fi sends a sealed alive message about every 15 minutes. A node without Wi-Fi
 (lou-21 and later) announces itself over the mesh every 12 to 23 hours; any lou-21 Observer
 that hears it hands it to the command server. The integration reads both from the command
 broker (`mqtt-meshcore.louie.se`, port 8883) and opens only those sealed to your key.
 Nodes found later appear by themselves. Disable a device you do not want to see.
 
-## It only reads
+## Commanding your nodes
 
-The integration never sends a command, never transmits on the mesh and never relays. It
-subscribes to the broker and publishes nothing. It logs in with a throwaway key drawn at
-random, not with your key, so the broker does not learn who you are.
+From version 0.2.0 the integration uses your key to command your nodes with Wi-Fi. It sends a
+command only when you press a button, flip the relay switch or run the action
+`meshcore_homeassistant.send_command`, never by itself. Each command goes to one node, over
+the broker, the way mccontrol sends it: signed with your key and sealed so that only that node
+can read it, and the answer sealed back to you. The broker sees neither the command nor the
+answer. The integration logs in with a throwaway key drawn at random, not with your key, so
+the broker does not learn who you are. Nothing is sent over the mesh, and nodes without Wi-Fi
+are not commanded in this version.
+
+### What is denied
+
+Before anything is sent the command is checked against the control plane's deny list (the
+same list mccontrol uses, from mccontrol-spec, and the one the node itself enforces). A denied
+command is refused in Home Assistant and never leaves it:
+
+- identity and keys: `set prv.key`, `set public.key`, `get prv.key`, the plane's own settings
+  (`set cmd ...`, `get cmd.pubkey`)
+- credentials and ownership: passwords, `wifi.pwd`, `wifi.ssid`, `guest.password`,
+  `alert.psk`, `bridge.secret`, `snmp.community`, `mqtt.email`, `mqtt.owner`, `owner.info`,
+  TLS material, a broker slot's password, token or username
+- destructive: `erase`, `start ...`, `poweroff`, `shutdown`, `set bootloader.ver`
+- position and role: `set`/`get lat`, `lon`, `set role`, `set repeat`
+- the radio: `set freq`, `set radio...`, `set tx`, `set extra.sf`, `set dutycycle`, `tempradio`
+- transmissions: `advert...`, `alert ...`, `set advert.interval`, `set flood.advert.interval`
+- the clock step `time <epoch>`, and the serial-only `log` and `stats-...`
+
+Anything that is not a command the plane admits (it must begin with `set`, `get`, `region`,
+`trigger test`, `trigger private`, `neighbor.remove`, `sensor`, `gps`, `powersaving`,
+`clock`, `rekey`, or be one of `ver`, `reboot`, `clkreboot`, `neighbors`, `board`, `memory`,
+`clear stats`, `ota check`, `ota update`, `cmd ping`) is refused the same way.
+
+There is no limit in the integration itself. The node takes at most 50 commands an hour and
+answers `rate-limited` above that, so an automation that runs too often is refused by the node.
+
+### The action
+
+```yaml
+action: meshcore_homeassistant.send_command
+data:
+  device_id: <the node's device>   # or node: <its 64 hex public key>
+  command: get stats
+response_variable: answer
+```
+
+The response holds `outcome` (`answered`, `refused` or `no_answer`), `reply` (the node's
+answer), `code` and `code_name` (the node's result code), `reason` (why it was refused),
+`sent`, `command`, `node` and `time`.
+
+### Using mccontrol beside Home Assistant
+
+A node accepts a command only with a counter higher than the last one it took. Like
+mccontrol, the integration uses the time in seconds, or one more than the highest counter it
+knows of (its own last one, kept in Home Assistant's storage, or the one in the node's alive
+message), whichever is higher. mccontrol and Home Assistant can therefore both command the same
+node. If one is refused with `replay`, send it again a second later.
 
 ## Your key in Home Assistant
 
 Setup asks for the key backup file you saved from mccontrol and its passphrase. Home
-Assistant then keeps the opened key in its configuration. **Anyone who gets a Home Assistant
-backup, or its configuration folder, gets a key that can command your nodes.** Keep your
-backups as safe as you keep the key file.
+Assistant then keeps the opened key in its configuration, and uses it to sign the commands you
+send. **Anyone who gets a Home Assistant backup, or its configuration folder, gets a key that
+can command your nodes**, with everything the deny list lets through. Keep your backups as
+safe as you keep the key file.
 
 ## Install
 
@@ -78,11 +148,13 @@ python3.13 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-No test touches the network. The code that opens the sealed messages is a copy of the parts
-of [mccontrol-cli](https://github.com/sweden-mesh/mccontrol-cli) that read, under
+No test touches the network or sends a real command; the node is played in the tests with the
+spec's test keys. The code that opens the sealed messages and seals a command is a copy of
+the parts of [mccontrol-cli](https://github.com/sweden-mesh/mccontrol-cli) it needs, under
 `custom_components/meshcore_homeassistant/lou/`, and `tests/test_vectors.py` pins it to the
 vectors of [mccontrol-spec](https://github.com/sweden-mesh/mccontrol-spec) (copied to
-`tests/vectors/`).
+`tests/vectors/`). The deny list, the command table and the result texts are the spec's data
+files, copied to `lou/spec/` and pinned by `tests/test_denylist.py`.
 
 ## License
 

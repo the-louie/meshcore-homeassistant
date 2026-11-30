@@ -1,19 +1,23 @@
-"""Opening what a lou node seals to its owner: the alive message and the announce in the
-shared node store (mccontrol-spec `docs/protocol.md` 12.1 to 12.8).
+"""Opening what a lou node seals to its owner (the alive message and the announce in the
+shared node store, mccontrol-spec `docs/protocol.md` 12.1 to 12.8), and sealing a command to
+one node with its sealed result (`docs/wire-format-mcc3.md`).
 
 From mccontrol-cli `mccontrol/mcc3.py` (derive, open_alive, malive_key, owner_tag,
 open_announce, announce_is_for, announce_signature_ok, open_node_entry, node_entry_key,
-node_from_topic) and `mccontrol/plane.py` (open_alive, open_node, newer).
+node_from_topic, seal_command, open_result) and `mccontrol/plane.py` (open_alive, open_node, newer).
 
     S        X25519(owner command key, node identity)
     K_alive  HKDF-SHA256(S, salt empty, "mcc3/alive/"  + KEY)   alive messages
     K_malive HKDF-SHA256(S, salt empty, "mcc3/malive/" + KEY)   announces
+    K_cmd    HKDF-SHA256(S, salt empty, "mcc3/cmd/"    + KEY)   commands and their results
+    signed   "mcc3/sig|" node key, road, flags, counter, expiry, RID, command   by the owner's key
 """
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
 import struct
 
 from Crypto.Cipher import ChaCha20_Poly1305
@@ -29,11 +33,19 @@ NODE_FILTER = f"{TOPIC_ROOT}node/+"
 
 INFO_ALIVE = "mcc3/alive/"
 INFO_MALIVE = "mcc3/malive/"
+INFO_CMD = "mcc3/cmd/"
+SIG_LABEL = b"mcc3/sig|"
 OWN_LABEL = b"mcc3/own|"
 ANN_LABEL = b"mcc3/ann|"
 
 KIND_ALIVE, KIND_ANNOUNCE, KIND_NODE = 0x41, 0x4D, 0x4E  # "A", "M", "N"
-NONCE_LEN, TAG_LEN, SIG_LEN = 12, 16, 64
+KIND_COMMAND, KIND_RESULT = 0x43, 0x52  # "C", "R"
+NONCE_LEN, TAG_LEN, SIG_LEN, RID_LEN = 12, 16, 64, 16
+ROAD_MQTT = 0x00
+COMMAND_PADS, RESULT_PADS = (64, 160), (256, 512)
+MAX_COMMAND = 160
+COMMAND_SIZES = tuple(2 + NONCE_LEN + 4 + 4 + RID_LEN + SIG_LEN + p + TAG_LEN for p in COMMAND_PADS)  # 182, 278
+RESULT_SIZES = tuple(1 + NONCE_LEN + p + TAG_LEN for p in RESULT_PADS)  # 285, 541
 ALIVE_PLAIN = 160
 ALIVE_SIZE = 1 + NONCE_LEN + ALIVE_PLAIN + TAG_LEN  # 189
 ALIVE_FLAG_CLOCK = 0x08
@@ -46,6 +58,10 @@ ANNOUNCE_MAX_VERSION, ANNOUNCE_MAX_NAME = 14, 16
 NODE_CATCHER_SIZE = 40
 NODE_HEAD = ANNOUNCE_SIGNED_SIZE + 1  # kind, announce bytes 1..164, count
 VIA_ZERO_HOP, VIA_DIRECT, VIA_FLOOD = 0, 1, 2
+
+
+class SealError(ValueError):
+    """A command could not be sealed. Never carries a key."""
 
 
 class Refused(ValueError):
@@ -88,6 +104,10 @@ def malive_key(secret: bytes, node_key_hex: str) -> bytes:
     return _hkdf(secret, INFO_MALIVE, node_key_hex)
 
 
+def cmd_key(secret: bytes, node_key_hex: str) -> bytes:
+    return _hkdf(secret, INFO_CMD, node_key_hex)
+
+
 # -- topics ----------------------------------------------------------------------------------
 
 
@@ -98,6 +118,24 @@ def _topic_key(topic: str, kind: str) -> str | None:
     if parts[2] != parts[2].upper():
         return None
     return keys.node_key(parts[2])
+
+
+def command_topic(node_key_hex: str) -> str:
+    key = keys.node_key(node_key_hex)
+    if key is None:
+        raise SealError("a node is named by its whole public key, 64 hex characters")
+    return f"{TOPIC_ROOT}cmd/{key}"
+
+
+def new_rid() -> bytes:
+    """A reply id: 16 random bytes, once per broker session."""
+    return secrets.token_bytes(RID_LEN)
+
+
+def reply_topic(rid: bytes) -> str:
+    if len(rid) != RID_LEN:
+        raise SealError(f"a reply id is {RID_LEN} bytes")
+    return f"{TOPIC_ROOT}r/{rid.hex().upper()}"
 
 
 def alive_topic_key(topic: str) -> str | None:
@@ -139,6 +177,96 @@ def open_alive_fields(key: bytes, payload) -> dict:
         out[name] = p[at + 1 : at + 1 + n].decode("utf-8", "replace")
         at += 1 + n
     return out
+
+
+# -- a command (mcc/cmd/<KEY>) and its result (mcc/r/<RID>) ---------------------------------
+
+
+def command_bytes(command: str) -> bytes:
+    """The command as UTF-8 under the envelope's rule (printable, no '|', 1..160 bytes), or
+    SealError."""
+    if not isinstance(command, str) or not command or not command.isprintable():
+        raise SealError("a command is printable text")
+    if "|" in command:
+        raise SealError("a command may not contain '|'")
+    try:
+        data = command.encode("utf-8")
+    except UnicodeEncodeError:
+        raise SealError("a command is printable text") from None
+    if len(data) > MAX_COMMAND:
+        raise SealError(f"a command is 1..{MAX_COMMAND} bytes, this one is {len(data)}")
+    return data
+
+
+def signed_bytes(node_key_hex: str, road: int, flags: int, counter: int, expiry: int, rid: bytes, data: bytes) -> bytes:
+    """What the command key signs: the node key and the road are inside, so a command cannot
+    be replayed at another node or moved between MQTT and the mesh."""
+    return SIG_LABEL + bytes.fromhex(node_key_hex) + bytes([road, flags]) + _u32(counter) + _u32(expiry) + rid + data
+
+
+def _pad(data: bytes, sizes: tuple[int, ...]) -> bytes:
+    for size in sizes:
+        if len(data) <= size:
+            return data + bytes(size - len(data))
+    raise SealError("too long")
+
+
+def seal_command(
+    seed_hex: str,
+    node_key_hex: str,
+    k_cmd: bytes,
+    counter: int,
+    expiry: int,
+    rid: bytes,
+    command: str,
+    nonce: bytes | None = None,
+) -> str:
+    """The base64url payload for `mcc/cmd/<KEY>`, signed by the owner's key and sealed under
+    K_cmd. `nonce` is for test vectors only.
+
+    The node runs a plane command with its own clock as the console's sender timestamp, never
+    0 (the firmware's `mqttCtrlSenderStamp`): nothing in this envelope can ask for the
+    privilege of 0. A zero counter or expiry, which only a clock at 1970 would give, is
+    refused here all the same."""
+    node = keys.node_key(node_key_hex)
+    if node is None:
+        raise SealError("a node is named by its whole public key, 64 hex characters")
+    if counter <= 0 or expiry <= 0:
+        raise SealError("a command carries a counter and an expiry from a set clock, never 0")
+    if len(rid) != RID_LEN:
+        raise SealError(f"a reply id is {RID_LEN} bytes")
+    data = command_bytes(command)
+    sig = eddsa.new(keys.key_from_seed(seed_hex), "rfc8032").sign(
+        signed_bytes(node, ROAD_MQTT, 0, counter, expiry, rid, data)
+    )
+    nonce = secrets.token_bytes(NONCE_LEN) if nonce is None else nonce
+    header = bytes([KIND_COMMAND, 0]) + nonce
+    plain = _u32(counter) + _u32(expiry) + rid + sig + _pad(data, COMMAND_PADS)
+    body, tag = _aead(k_cmd, nonce, header).encrypt_and_digest(plain)
+    return keys.b64(header + body + tag)
+
+
+def open_result(k_cmd: bytes, payload) -> dict:
+    """`{counter, code, clock, command, reply}`, or Refused: "bad-fields", or "sig-invalid" when
+    it does not open under this K_cmd (another node's answer on the RID, or altered)."""
+    raw = _unb64(payload)
+    if len(raw) not in RESULT_SIZES or raw[0] != KIND_RESULT:
+        raise Refused("bad-fields")
+    header, body, tag = raw[:13], raw[13:-TAG_LEN], raw[-TAG_LEN:]
+    try:
+        plain = _aead(k_cmd, header[1:], header).decrypt_and_verify(body, tag)
+    except ValueError:
+        raise Refused("sig-invalid") from None
+    counter, code, clock, n = struct.unpack_from("<IBIB", plain, 0)
+    if n > MAX_COMMAND:
+        raise Refused("bad-fields")
+    return {
+        "counter": counter,
+        "code": code,
+        "clock": clock,
+        "command": plain[10 : 10 + n].decode("utf-8", "replace"),
+        "reply": plain[10 + n :].rstrip(b"\0").decode("utf-8", "replace"),
+    }
 
 
 # -- the announce and the shared node store (lou-21) ----------------------------------------
@@ -273,6 +401,10 @@ class Opener:
         if secret is None:
             secret = self.cache[key] = keys.shared_secret(self._seed, key)
         return secret
+
+    def cmd_key(self, key: str) -> bytes:
+        """K_cmd for one node: what seals a command to it and opens its result."""
+        return cmd_key(self._secret(key), key)
 
     def alive(self, key: str, payload) -> tuple[str, dict | None]:
         """`("ours", fields)`, `("empty", None)` for the will, `("foreign", None)` otherwise."""

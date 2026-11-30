@@ -242,3 +242,78 @@ def test_login_token_names_a_throwaway_key():
     eddsa.new(eddsa.import_public_key(bytes.fromhex(body["publicKey"])), "rfc8032").verify(
         f"{header}.{payload}".encode(), bytes.fromhex(sig)
     )
+
+
+# -- a command and its result (mcc3-vectors.json commands, results) -------------------------
+
+K3 = M3["keys"]
+COMMAND_SEED = K3["seeds"]["command"]
+NODE_KEY = K3["public"]["node"]
+
+
+def test_k_cmd_from_either_side():
+    from .sealing import node_cmd_key
+
+    secret = keys.shared_secret(COMMAND_SEED, NODE_KEY)
+    assert mcc3.cmd_key(secret, NODE_KEY).hex().upper() == K3["owner"]["cmd"]
+    assert node_cmd_key(K3["seeds"]["node"], K3["public"]["command"]).hex().upper() == K3["node_side"]["cmd"]
+    assert mcc3.Opener(COMMAND_SEED).cmd_key(NODE_KEY).hex().upper() == K3["owner"]["cmd"]
+
+
+@pytest.mark.parametrize("v", M3["commands"], ids=lambda v: v["name"])
+def test_command_vectors_seal_byte_for_byte(v):
+    assert v["flags"] == 0  # the MQTT road carries no flags
+    k_cmd = bytes.fromhex(K3["owner"]["cmd"])
+    payload = mcc3.seal_command(
+        COMMAND_SEED, NODE_KEY, k_cmd, v["counter"], v["expiry"], bytes.fromhex(v["rid"]), v["command"],
+        nonce=bytes.fromhex(v["nonce"]),
+    )
+    assert payload == v["payload"]
+    assert len(keys.unb64(payload)) == v["bytes"]
+    data = mcc3.command_bytes(v["command"])
+    signed = mcc3.signed_bytes(NODE_KEY, mcc3.ROAD_MQTT, 0, v["counter"], v["expiry"], bytes.fromhex(v["rid"]), data)
+    assert signed.hex().upper() == v["signed"]
+    assert mcc3.command_topic(NODE_KEY) == v["topic"]
+    assert mcc3.reply_topic(bytes.fromhex(v["rid"])) == v["reply_topic"]
+
+
+@pytest.mark.parametrize("v", M3["results"], ids=lambda v: v["name"])
+def test_result_vectors_open(v):
+    got = mcc3.open_result(bytes.fromhex(K3["owner"]["cmd"]), v["payload"])
+    assert (got["counter"], got["code"], got["clock"], got["command"]) == (v["counter"], v["code"], v["clock"], v["command"])
+    assert got["reply"] == v["reply_opened"]
+
+
+def test_a_result_under_another_nodes_key_or_altered_does_not_open():
+    v = M3["results"][0]
+    with pytest.raises(mcc3.Refused) as exc:
+        mcc3.open_result(bytes.fromhex(K3["other_node"]["cmd"]), v["payload"])
+    assert exc.value.outcome == "sig-invalid"
+    raw = bytearray(keys.unb64(v["payload"]))
+    raw[40] ^= 1
+    with pytest.raises(mcc3.Refused):
+        mcc3.open_result(bytes.fromhex(K3["owner"]["cmd"]), keys.b64(bytes(raw)))
+    with pytest.raises(mcc3.Refused):
+        mcc3.open_result(bytes.fromhex(K3["owner"]["cmd"]), "junk")
+
+
+def test_the_node_opens_what_we_seal_and_refuses_it_elsewhere():
+    from .sealing import open_command
+
+    k_cmd = bytes.fromhex(K3["owner"]["cmd"])
+    rid = bytes(range(16))
+    payload = mcc3.seal_command(COMMAND_SEED, NODE_KEY, k_cmd, 1795000001, 1795000300, rid, "get stats")
+    got = open_command(K3["seeds"]["node"], K3["public"]["command"], payload)
+    assert got == {"counter": 1795000001, "expiry": 1795000300, "rid": rid, "command": "get stats"}
+    with pytest.raises(mcc3.Refused):  # another node: its key is inside the signature and the seal
+        open_command(K3["seeds"]["other_node"], K3["public"]["command"], payload)
+
+
+@pytest.mark.parametrize(
+    ("counter", "expiry", "command"),
+    [(0, 1795000300, "ver"), (7, 0, "ver"), (7, 1795000300, ""), (7, 1795000300, "a|b"),
+     (7, 1795000300, "x" * 161), (7, 1795000300, "bad\ncommand")],
+)
+def test_sealing_refuses_a_zero_counter_or_expiry_and_a_bad_command(counter, expiry, command):
+    with pytest.raises(mcc3.SealError):
+        mcc3.seal_command(COMMAND_SEED, NODE_KEY, bytes(32), counter, expiry, bytes(16), command)

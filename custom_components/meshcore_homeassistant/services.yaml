@@ -1,0 +1,15 @@
+send_command:
+  fields:
+    device_id:
+      selector:
+        device:
+          integration: meshcore_homeassistant
+    node:
+      example: "4FD099CCD47D7893DFE9EC24414ECB0D9B5420232AAD30D91C465BE33CBE65C4"
+      selector:
+        text:
+    command:
+      required: true
+      example: "get stats"
+      selector:
+        text:

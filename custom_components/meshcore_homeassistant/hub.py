@@ -1,9 +1,11 @@
 """The connection to the command broker and the owner's nodes found there.
 
-Read-only by construction: the client subscribes to `mcc/alive/+` and `mcc/node/+` and never
-publishes. It sets no will and sends no command; the broker login is a token made with a
-throwaway key drawn at random (never the owner's command key), kept for the life of Home
-Assistant so a reload does not count as a new login key on the broker.
+The client subscribes to `mcc/alive/+` and `mcc/node/+` to read the nodes, and to `mcc/r/<RID>`
+for the answers to commands. It publishes only what `control.Commander` hands it: a sealed
+command to one node, on `mcc/cmd/<KEY>`, after a person or an automation asked for it. It sets
+no will. The broker login is a token made with a throwaway key drawn at random (never the
+owner's command key), kept for the life of Home Assistant so a reload does not count as a new
+login key on the broker; the RID is drawn at random for each hub.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
@@ -28,6 +30,9 @@ from .const import (
     SOURCE_ANNOUNCE,
 )
 from .lou import keys, mcc3, token
+
+if TYPE_CHECKING:
+    from .control import CommandResult, Commander
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -108,6 +113,12 @@ class LouHub:
         self._client_factory = client_factory or _paho_client
         self._client = None
         self._seen_entries: dict[str, bytes] = {}  # paho thread only: store payloads already tried
+        self.rid = mcc3.new_rid()
+        self.reply_topic = mcc3.reply_topic(self.rid)
+        self.connected = False
+        self.commander: Commander | None = None
+        self.stats: dict[str, dict[str, Any]] = {}  # per node: what the last Refresh read
+        self.last_command: dict[str, CommandResult] = {}
 
     # -- reading a message (pure, runs in the MQTT thread) -------------------------------------
 
@@ -133,7 +144,7 @@ class LouHub:
                 clock=clock,
                 battery_mv=None,  # the alive message carries no battery reading
                 last_heard=heard,
-                extra={"region": fields["region"]},
+                extra={"region": fields["region"], "relay": fields["relay"], "last_counter": fields["last_counter"]},
             )
         key = mcc3.node_entry_key(topic)
         if key is None or not payload:
@@ -186,6 +197,8 @@ class LouHub:
                     return  # a stale copy
                 if node.last_heard is None:
                     node = replace(node, last_heard=old.last_heard)
+                if node.source == SOURCE_ALIVE and node.battery_mv is None and old.battery_mv is not None:
+                    node = replace(node, battery_mv=old.battery_mv)  # read with a command; kept
         self.nodes[node.key] = node
         if old is not None and (old.version, old.name) != (node.version, node.name):
             registry = dr.async_get(self.hass)
@@ -198,21 +211,67 @@ class LouHub:
             async_dispatcher_send(self.hass, SIGNAL_NEW_NODE.format(entry_id=self.entry_id), node.key)
         async_dispatcher_send(self.hass, SIGNAL_NODE_UPDATED.format(entry_id=self.entry_id, key=node.key))
 
+    @callback
+    def update_node(self, key: str, battery_mv: int | None = None, **extra: Any) -> None:
+        """What a command's answer told about the node: a battery reading, the relay's state.
+        Kept until a newer message from the node says otherwise."""
+        node = self.nodes.get(key)
+        if node is None:
+            return
+        if battery_mv is not None:
+            node = replace(node, battery_mv=battery_mv)
+        if extra:
+            node = replace(node, extra={**node.extra, **extra})
+        self.apply(node)
+
+    @callback
+    def set_stats(self, key: str, values: dict[str, Any]) -> None:
+        self.stats[key] = {**self.stats.get(key, {}), **values}
+        async_dispatcher_send(self.hass, SIGNAL_NODE_UPDATED.format(entry_id=self.entry_id, key=key))
+
+    @callback
+    def set_last_command(self, result: CommandResult) -> None:
+        self.last_command[result.node] = result
+        async_dispatcher_send(self.hass, SIGNAL_NODE_UPDATED.format(entry_id=self.entry_id, key=result.node))
+
     # -- the connection --------------------------------------------------------------------------
 
     def _on_connect(self, client, _userdata, _flags, reason_code, _props=None) -> None:
         if getattr(reason_code, "is_failure", False):
+            self.connected = False
             _LOGGER.warning("%s refused the login: %s", BROKER_HOST, reason_code)
             return
         _LOGGER.debug("connected to %s", BROKER_HOST)
-        for topic in SUBSCRIPTIONS:
+        for topic in (*SUBSCRIPTIONS, self.reply_topic):
             client.subscribe(topic, qos=1)
+        self.connected = True
+
+    def _on_disconnect(self, _client, _userdata, *_args) -> None:
+        self.connected = False
+
+    def publish(self, topic: str, payload: str) -> bool:
+        """Publish one sealed command (executor thread). False when the broker did not take it."""
+        client = self._client
+        if client is None or not self.connected:
+            return False
+        info = client.publish(topic, payload, qos=1)
+        if info.rc != 0:
+            return False
+        try:
+            info.wait_for_publish(timeout=10)
+        except (RuntimeError, ValueError):
+            return False
+        return bool(info.is_published())
 
     def _on_pre_connect(self, client, _userdata) -> None:
         """A fresh token before every connect and reconnect: a token lives a day."""
         client.username_pw_set(token.username(self._login_seed), token.make(self._login_seed, BROKER_HOST))
 
     def _on_message(self, _client, _userdata, msg) -> None:
+        if msg.topic == self.reply_topic:
+            if self.commander is not None and msg.payload:
+                self.commander.on_result(bytes(msg.payload))
+            return
         try:
             node = self.read(msg.topic, msg.payload, bool(msg.retain))
         except Exception:  # noqa: BLE001 -- one bad message must not stop the client
@@ -226,6 +285,7 @@ class LouHub:
         client.on_connect = self._on_connect
         client.on_pre_connect = self._on_pre_connect
         client.on_message = self._on_message
+        client.on_disconnect = self._on_disconnect
         client.reconnect_delay_set(min_delay=5, max_delay=600)
         self._on_pre_connect(client, None)
         client.connect_async(BROKER_HOST, BROKER_PORT, keepalive=60)
@@ -234,6 +294,7 @@ class LouHub:
 
     def _stop(self) -> None:
         client, self._client = self._client, None
+        self.connected = False
         if client is not None:
             client.disconnect()
             client.loop_stop()
