@@ -36,7 +36,7 @@
   "9": "The node has already seen a higher counter. Wait a second and send again.",
   "10": "The envelope expired before the node read it. If your own clock is right, the node's is ahead, which only a visit mends (its clock cannot be set back remotely).",
   "11": "The expiry is more than an hour ahead of the node's clock: its clock is behind, as happens on a node without Wi-Fi. On lou-20 and later, send it time now over the mesh or through a relay, then send the command again.",
-  "12": "The node has no clock yet, so it cannot judge expiry. It will after its first advert.",
+  "12": "The node has no clock yet, so it cannot judge expiry. Send it time now over the mesh or through a relay (lou-20 and later), or sync its clock from a companion logged in as admin.",
   "13": "The command holds a character the node refuses: a control character, the | separator or broken UTF-8.",
   "14": "The command is not on the node's allowlist. Only what its firmware admits travels this way.",
   "15": "The node has no command key provisioned. Set cmd.pubkey over serial first.",

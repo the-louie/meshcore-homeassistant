@@ -195,10 +195,6 @@
    "why": "the radio"
   },
   {
-   "prefix": "advert",
-   "why": "a transmission; trigger is the one sanctioned transmit"
-  },
-  {
    "prefix": "alert",
    "why": "a transmission"
   },
@@ -348,6 +344,14 @@
   },
   {
    "text": "ota update",
+   "exact": true
+  },
+  {
+   "text": "advert",
+   "exact": true
+  },
+  {
+   "text": "advert.zerohop",
    "exact": true
   }
  ],

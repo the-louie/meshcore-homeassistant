@@ -99,6 +99,9 @@
       },
       "last_command": {
         "name": "Senaste kommando"
+      },
+      "command_key": {
+        "name": "Kommandonyckel"
       }
     },
     "binary_sensor": {
@@ -112,11 +115,19 @@
       },
       "refresh": {
         "name": "Uppdatera"
+      },
+      "advert": {
+        "name": "Skicka advert"
       }
     },
-    "switch": {
+    "select": {
       "relay": {
-        "name": "Relä"
+        "name": "Relä",
+        "state": {
+          "off": "Av",
+          "own": "Bara egna kommandon",
+          "any": "Allas kommandon"
+        }
       }
     }
   },
@@ -138,6 +149,20 @@
           "description": "Kommandot som det skrivs i nodens konsol, till exempel get stats."
         }
       }
+    },
+    "replace_key": {
+      "name": "Byt kommandonyckel",
+      "description": "Skapar en ny kommandonyckel och flyttar varje nåbar nod med Wi-Fi till den, en i taget: rekey signerat med den gamla nyckeln, sedan ett kommando signerat med den nya, sedan nodens nya alive-meddelande. Stannar om den första noden inte flyttar. Home Assistant använder sedan den nya nyckeln och behåller den gamla bara för noder som inte flyttade. Den nya nyckeln lämnas som en nyckelfil för mccontrol, förseglad med lösenfrasen, som en nedladdningslänk i en avisering i 24 timmar: mccontrol måste importera den, annars förlorar det noderna som flyttade.",
+      "fields": {
+        "passphrase": {
+          "name": "Lösenfras",
+          "description": "Förseglar den nya nyckelns fil. mccontrol frågar efter den när du importerar filen."
+        },
+        "config_entry_id": {
+          "name": "Nyckel",
+          "description": "Vilken nyckel som ska bytas, när fler än en är inlagd."
+        }
+      }
     }
   },
   "exceptions": {
@@ -146,6 +171,12 @@
     },
     "bad_node_key": {
       "message": "{node} är ingen nodnyckel: en nyckel är 64 hextecken."
+    },
+    "which_entry": {
+      "message": "Ange vilken nyckel som ska bytas: fler än en, eller ingen, är inlagd."
+    },
+    "replace_key_refused": {
+      "message": "Nyckeln byttes inte: {why}."
     }
   }
 }

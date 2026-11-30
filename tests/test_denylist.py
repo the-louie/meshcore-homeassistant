@@ -1,5 +1,5 @@
 """The deny list and the command table, read from the spec's data files (lou/spec, a copy of
-mccontrol-spec 848e8b3 pinned by its MANIFEST.sha256). The cases are mccontrol-cli's
+mccontrol-spec 0f1b52d pinned by its MANIFEST.sha256). The cases are mccontrol-cli's
 tests/test_denylist.py, which has a twin in the firmware's test_mqtt_control."""
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ def test_the_spec_files_are_the_specs_unchanged():
     for name, digest in pinned.items():
         assert hashlib.sha256((SPEC / name).read_bytes()).hexdigest() == digest, name
     assert {p.name for p in SPEC.iterdir() if p.is_file()} == set(pinned) | {"MANIFEST.sha256", "SOURCE"}
-    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 848e8b3")
+    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 0f1b52d")
 
 
 def test_the_tuning_writes_and_every_harmless_read_travel():
@@ -59,7 +59,7 @@ def test_the_tuning_writes_and_every_harmless_read_travel():
         "set repeat off": "kill switch", "set repeat on": "kill switch",
         "set freq 869.6": "radio", "set radio.rxgain 1": "radio", "set tx 20": "radio",
         "set extra.sf 1": "radio", "set dutycycle 10": "radio", "tempradio 869 62.5 8 8": "radio",
-        "advert": "transmission", "advert.zerohop": "transmission", "alert test": "transmission",
+        "alert test": "transmission",
         "set advert.interval 1": "airtime", "set flood.advert.interval 1": "airtime",
         "time 1900000000": "clock", "log": "serial", "stats-core": "serial", "stats-radio-diag": "serial",
         "SET PRV.KEY 00": "identity", "  set   wifi.pwd   x ": "credential",
@@ -68,6 +68,12 @@ def test_the_tuning_writes_and_every_harmless_read_travel():
 def test_each_denied_group_is_refused_with_a_reason(command, word):
     why = denylist.refusal(command)
     assert why and word in why, (command, why)
+
+
+def test_advert_travels_exactly_from_lou21():
+    assert travels("advert") and travels("advert.zerohop") and travels(" Advert ")
+    assert not travels("advert now") and not travels("advert.flood")
+    assert commands.in_table(commands.ADVERT)
 
 
 def test_the_boundary_rule_and_the_verbs():
@@ -81,9 +87,9 @@ def test_the_boundary_rule_and_the_verbs():
     assert denylist.refusal("") == denylist.refusal("   ") == "an empty command"
 
 
-def test_what_the_buttons_and_the_switch_send_is_in_the_table_and_travels():
-    for command in (commands.REBOOT, commands.READ_BATTERY, commands.STATS, commands.NEIGHBOURS,
-                    commands.RELAY_ON, commands.RELAY_OFF):
+def test_what_the_buttons_and_the_select_send_is_in_the_table_and_travels():
+    for command in (commands.REBOOT, commands.READ_BATTERY, commands.STATS, commands.NEIGHBOURS, commands.RELAY,
+                    *(commands.set_relay(m) for m in commands.RELAY_MODES)):
         assert commands.in_table(command), command
         assert travels(command), command
     assert not commands.in_table("set relay sometimes")

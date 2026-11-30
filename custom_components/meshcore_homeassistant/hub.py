@@ -10,6 +10,7 @@ login key on the broker; the RID is drawn at random for each hub.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -65,6 +66,7 @@ class NodeState:
     last_heard: datetime | None
     catcher: Catcher | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    owner: str = ""  # the public command key its message opened under
 
     @property
     def clock_set(self) -> bool:
@@ -104,10 +106,26 @@ class LouHub:
         seed_hex: str,
         login_seed: str,
         client_factory: Callable[[], Any] | None = None,
+        old_keys: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         self.hass = hass
         self.entry_id = entry_id
         self.opener = mcc3.Opener(seed_hex)
+        # Every key a node of this owner may be on: the key in use first, then keys replaced by
+        # replace_key and kept for the nodes that did not move ({public: [node keys]}), then a
+        # key being offered while replace_key runs. Read in the MQTT thread: replaced whole.
+        self.openers: dict[str, mcc3.Opener] = {self.opener.public_key: self.opener}
+        self.old_nodes: dict[str, set[str]] = {}
+        for public, kept in (old_keys or {}).items():
+            opener = mcc3.Opener(kept["seed"])
+            if opener.public_key != public or public == self.opener.public_key:
+                continue
+            self.openers = {**self.openers, public: opener}
+            self.old_nodes[public] = set(kept.get("nodes") or ())
+        self.on_old_keys_changed: Callable[[], None] | None = None
+        self._waiters: dict[tuple[str, str], asyncio.Event] = {}
+        self.relay_mode: dict[str, str] = {}  # per node: own or any, when a command told it
+        self.rekeying = False
         self.nodes: dict[str, NodeState] = {}
         self._login_seed = login_seed
         self._client_factory = client_factory or _paho_client
@@ -128,7 +146,10 @@ class LouHub:
         now = now or datetime.now(UTC)
         key = mcc3.alive_topic_key(topic)
         if key is not None:
-            state, fields = self.opener.alive(key, payload)
+            for owner, opener in self.openers.items():
+                state, fields = opener.alive(key, payload)
+                if state != "foreign":
+                    break
             if state != "ours":
                 return None  # the will (offline: the last reading stays) or someone else's
             clock = fields["clock"]
@@ -145,13 +166,18 @@ class LouHub:
                 battery_mv=fields["battery_mv"],  # lou-21; None from older nodes
                 last_heard=heard,
                 extra={"region": fields["region"], "relay": fields["relay"], "last_counter": fields["last_counter"]},
+                owner=owner,
             )
         key = mcc3.node_entry_key(topic)
         if key is None or not payload:
             return None
         if self._seen_entries.get(key) == bytes(payload):
             return None
-        fields = self.opener.node(key, payload)
+        fields = owner = None
+        for owner, opener in self.openers.items():
+            fields = opener.node(key, payload)
+            if fields is not None:
+                break
         self._seen_entries[key] = bytes(payload)
         if fields is None:
             return None
@@ -181,6 +207,7 @@ class LouHub:
             battery_mv=fields["battery_mv"] or None,  # 0: the board cannot read it
             last_heard=heard,
             catcher=catcher,
+            owner=owner,
         )
 
     # -- applying it (event loop) --------------------------------------------------------------
@@ -200,6 +227,10 @@ class LouHub:
                 if node.source == SOURCE_ALIVE and node.battery_mv is None and old.battery_mv is not None:
                     node = replace(node, battery_mv=old.battery_mv)  # read with a command; kept
         self.nodes[node.key] = node
+        self._track_owner(node)
+        waiter = self._waiters.get((node.key, node.owner))
+        if waiter is not None:
+            waiter.set()
         if old is not None and (old.version, old.name) != (node.version, node.name):
             registry = dr.async_get(self.hass)
             device = registry.async_get_device(identifiers={(DOMAIN, node.key)})
@@ -210,6 +241,54 @@ class LouHub:
         if old is None or old.source != node.source:
             async_dispatcher_send(self.hass, SIGNAL_NEW_NODE.format(entry_id=self.entry_id), node.key)
         async_dispatcher_send(self.hass, SIGNAL_NODE_UPDATED.format(entry_id=self.entry_id, key=node.key))
+
+    # -- keys ------------------------------------------------------------------------------------
+
+    def signer(self, key: str) -> mcc3.Opener:
+        """The opener of the key the node is on: it signs and seals the node's commands."""
+        node = self.nodes.get(key)
+        return self.openers.get(node.owner, self.opener) if node is not None else self.opener
+
+    def add_opener(self, opener: mcc3.Opener) -> None:
+        self.openers = {**self.openers, opener.public_key: opener}
+
+    def old_keys(self) -> dict[str, dict[str, Any]]:
+        """The replaced keys still kept, for the config entry."""
+        return {
+            public: {"seed": self.openers[public].seed, "nodes": sorted(nodes)}
+            for public, nodes in self.old_nodes.items()
+            if public in self.openers
+        }
+
+    def remove_opener(self, public: str) -> None:
+        if public != self.opener.public_key and public not in self.old_nodes:
+            self.openers = {k: v for k, v in self.openers.items() if k != public}
+
+    def waiter(self, key: str, owner: str) -> asyncio.Event:
+        """Set when a message from node `key` opens under `owner`'s key."""
+        return self._waiters.setdefault((key, owner), asyncio.Event())
+
+    def drop_waiter(self, key: str, owner: str) -> None:
+        self._waiters.pop((key, owner), None)
+
+    @callback
+    def _track_owner(self, node: NodeState) -> None:
+        """Keep each replaced key's list of nodes: a node seen on another key leaves it, a node
+        seen on it joins it, and a key no node uses any more is dropped."""
+        changed = False
+        for public, nodes in list(self.old_nodes.items()):
+            if node.owner == public and node.key not in nodes:
+                nodes.add(node.key)
+                changed = True
+            elif node.owner != public and node.key in nodes and node.owner in (self.opener.public_key, *self.old_nodes):
+                nodes.discard(node.key)
+                changed = True
+            if not nodes:
+                del self.old_nodes[public]
+                self.openers = {k: v for k, v in self.openers.items() if k != public}
+                _LOGGER.info("no node uses the replaced key %s any more; it is dropped", public[: keys.NODE_HEX_LEN])
+        if changed and self.on_old_keys_changed is not None:
+            self.on_old_keys_changed()
 
     @callback
     def update_node(self, key: str, battery_mv: int | None = None, **extra: Any) -> None:

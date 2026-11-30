@@ -12,16 +12,17 @@ from __future__ import annotations
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_SEED, DOMAIN
+from .const import CONF_OLD_KEYS, CONF_SEED, DOMAIN
 from .control import Commander
 from .hub import LouHub, login_seed
+from .rekey import sweep_backups
 from .services import async_setup_services
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SENSOR]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -34,9 +35,24 @@ async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
-    hub = LouHub(hass, entry.entry_id, entry.data[CONF_SEED], login_seed(hass, entry.entry_id))
-    hub.commander = Commander(hass, hub, entry.entry_id, entry.data[CONF_SEED])
+    hub = LouHub(
+        hass,
+        entry.entry_id,
+        entry.data[CONF_SEED],
+        login_seed(hass, entry.entry_id),
+        old_keys=entry.data.get(CONF_OLD_KEYS),
+    )
+    hub.commander = Commander(hass, hub, entry.entry_id)
+    hub.options = dict(entry.options)
+
+    @callback
+    def _old_keys_changed() -> None:
+        """A replaced key gained or lost a node, or was dropped: keep the entry in step."""
+        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_OLD_KEYS: hub.old_keys()})
+
+    hub.on_old_keys_changed = _old_keys_changed
     entry.runtime_data = hub
+    await hass.async_add_executor_job(sweep_backups, hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await hub.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
@@ -51,5 +67,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: LouConfigEntry) -> None:
-    """A node's battery chemistry changed: reload, so its percentage entity comes or goes."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    """A node's battery chemistry changed: reload, so its percentage entity comes or goes. A
+    change to the data alone (a replaced key's nodes) needs none."""
+    if dict(entry.options) != getattr(entry.runtime_data, "options", None):
+        await hass.config_entries.async_reload(entry.entry_id)

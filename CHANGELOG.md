@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0-beta.2
+
+- A Send advert button (`advert`, admitted from lou-21; the node allows one remote advert per
+  30 minutes and refuses more with its own reason, which the notification shows).
+- The relay is a select, off / own / any, instead of an on/off switch. Refresh also reads
+  `get relay`.
+- The action `meshcore_homeassistant.replace_key`: a new command key, moved to every reachable
+  node with Wi-Fi one at a time (rekey, a confirm signed by the new key, the new alive), stored
+  in Home Assistant with the old key kept only for nodes that did not move, and handed over as
+  an mccontrol key backup file through a download link that lasts 24 hours.
+- A Command key sensor per node: which key it is on.
+- The vendored spec files are mccontrol-spec 0f1b52d.
+
 ## 0.2.0-beta.1
 
 Remote control of your nodes with Wi-Fi. The integration is no longer read-only: it uses

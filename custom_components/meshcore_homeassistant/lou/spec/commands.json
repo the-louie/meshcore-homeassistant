@@ -836,6 +836,22 @@
    "read": false
   },
   {
+   "text": "advert",
+   "group": "node",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": false
+  },
+  {
+   "text": "advert.zerohop",
+   "group": "node",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": false
+  },
+  {
    "text": "clkreboot",
    "group": "node",
    "kind": "none",

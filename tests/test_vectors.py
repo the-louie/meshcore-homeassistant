@@ -1,5 +1,5 @@
 """The vendored opening code against mccontrol-spec's vectors (tests/vectors, a copy of the spec's
-848e8b3 files, pinned by MANIFEST.sha256), the way mccontrol-cli pins its own copy."""
+0f1b52d files, pinned by MANIFEST.sha256), the way mccontrol-cli pins its own copy."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_the_vectors_are_the_specs_unchanged():
     assert set(pinned) == {"key-backup-vectors.json", "malive-vectors.json", "mcc3-vectors.json"}
     for name, digest in pinned.items():
         assert hashlib.sha256((VECTORS / name).read_bytes()).hexdigest() == digest, name
-    assert (VECTORS / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 848e8b3")
+    assert (VECTORS / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 0f1b52d")
 
 
 # -- the key backup file ---------------------------------------------------------------------
@@ -324,3 +324,11 @@ def test_the_node_opens_what_we_seal_and_refuses_it_elsewhere():
 def test_sealing_refuses_a_zero_counter_or_expiry_and_a_bad_command(counter, expiry, command):
     with pytest.raises(mcc3.SealError):
         mcc3.seal_command(COMMAND_SEED, NODE_KEY, bytes(32), counter, expiry, bytes(16), command)
+
+
+def test_the_backup_file_seals_byte_for_byte():
+    sealed = keyfile.seal(KB["seed"], KB["passphrase"], iterations=KB["iterations"], salt=bytes.fromhex(KB["salt"]),
+                          nonce=bytes.fromhex(KB["nonce"]), created=KB["created"])
+    assert sealed == KB["sealed"]
+    with pytest.raises(keyfile.KeyFileError):
+        keyfile.seal(KB["seed"], "")

@@ -1,6 +1,6 @@
 """The mccontrol key backup file: the command seed encrypted under a passphrase.
 
-From mccontrol-cli `mccontrol/keyfile.py` (open_backup and read; sealing left out):
+From mccontrol-cli `mccontrol/keyfile.py` (seal, open_backup and read):
 
     {"format": "mccontrol-key-backup", "version": 1,
      "public_key": "<64 upper-case hex>", "created": "<ISO 8601, informational>",
@@ -15,7 +15,9 @@ A file holding only the 64 hex characters of a seed is read too.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 import json
+import secrets
 import unicodedata
 
 from Crypto.Cipher import AES
@@ -28,6 +30,7 @@ FORMAT = "mccontrol-key-backup"
 VERSION = 1
 KDF = "PBKDF2-SHA256"
 CIPHER = "AES-256-GCM"
+ITERATIONS = 600_000  # OWASP's 2023 figure for PBKDF2-HMAC-SHA256
 MAX_ITERATIONS = 10_000_000  # a file may not make opening it take minutes
 
 
@@ -49,6 +52,30 @@ def _aad(public_key, iterations, salt_hex, nonce_hex) -> bytes:
 def _derive(passphrase: str, salt: bytes, iterations: int) -> bytes:
     secret = unicodedata.normalize("NFC", passphrase).encode("utf-8")
     return PBKDF2(secret, salt, 32, count=iterations, hmac_hash_module=SHA256)
+
+
+def seal(seed_hex: str, passphrase: str, iterations: int = ITERATIONS, salt: bytes | None = None,
+         nonce: bytes | None = None, created: str | None = None) -> dict:
+    """The backup of `seed_hex` under `passphrase`, as a dict ready for json.dumps: the file
+    mccontrol imports (`mccontrol key import FILE`, or the web app's Key page)."""
+    if not passphrase:
+        raise KeyFileError("no_passphrase", "a backup needs a passphrase")
+    public = keys.public_key_hex(seed_hex)
+    salt = salt or secrets.token_bytes(16)
+    nonce = nonce or secrets.token_bytes(12)
+    cipher = AES.new(_derive(passphrase, salt, iterations), AES.MODE_GCM, nonce=nonce)
+    cipher.update(_aad(public, iterations, salt.hex(), nonce.hex()))
+    sealed, tag = cipher.encrypt_and_digest(bytes.fromhex(seed_hex.strip()))
+    created = created or datetime.now(UTC).replace(microsecond=0).isoformat()
+    return {
+        "format": FORMAT,
+        "version": VERSION,
+        "public_key": public,
+        "created": created,
+        "kdf": {"name": KDF, "iterations": iterations, "salt": salt.hex()},
+        "cipher": {"name": CIPHER, "nonce": nonce.hex()},
+        "ciphertext": (sealed + tag).hex(),
+    }
 
 
 def _hex_field(value, size: int, what: str) -> bytes:

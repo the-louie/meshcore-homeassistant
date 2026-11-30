@@ -1,5 +1,5 @@
-"""Buttons of each node with Wi-Fi: reboot, read the battery now, and refresh the node's
-counters and neighbours. A node without Wi-Fi gets none in this version."""
+"""Buttons of each node with Wi-Fi: reboot, send an advert, read the battery now, and refresh
+the node's counters, neighbours and relay mode. A node without Wi-Fi gets none in this version."""
 
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ BUTTONS: tuple[LouButtonDescription, ...] = (
         device_class=ButtonDeviceClass.RESTART,
         entity_category=EntityCategory.CONFIG,
         press_fn=lambda commander, key: commander.reboot(key),
+    ),
+    LouButtonDescription(
+        key="advert",
+        translation_key="advert",
+        press_fn=lambda commander, key: commander.advert(key),
     ),
     LouButtonDescription(
         key="read_battery",
