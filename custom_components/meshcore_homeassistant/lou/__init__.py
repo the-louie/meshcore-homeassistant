@@ -7,5 +7,6 @@ opening what a node seals to its owner and sealing a command to one node on the 
 The wire format is mccontrol-spec's (`docs/protocol.md` sections 12.1 to 12.8,
 `docs/wire-format-mcc3.md`); `tests/test_vectors.py` pins these functions to the spec's
 vectors (0f1b52d), as mccontrol-cli pins its own copy. The deny list, the command table and
-the result texts are the spec's own data files, in `spec/`, read as they are.
+the result texts are the spec's own data files, in `spec/`, read as they are. `book.py` (the
+owner's node book) is mccontrol-cli's at 6eecfaf, pinned to the spec's `book` vectors (52033ac).
 """

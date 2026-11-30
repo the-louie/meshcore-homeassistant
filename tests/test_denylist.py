@@ -24,7 +24,7 @@ def test_the_spec_files_are_the_specs_unchanged():
     for name, digest in pinned.items():
         assert hashlib.sha256((SPEC / name).read_bytes()).hexdigest() == digest, name
     assert {p.name for p in SPEC.iterdir() if p.is_file()} == set(pinned) | {"MANIFEST.sha256", "SOURCE"}
-    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 51a44e4")
+    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 52033ac")
 
 
 def test_the_tuning_writes_and_every_harmless_read_travel():
@@ -121,5 +121,5 @@ def test_reply_parsing():
     [("time 1795000000", True), ("time 1735689600", True), ("time 123", False),
      ("filter add 0680", True), ("filter", True), ("advert", True), ("set radio 869.6,62.5,8,8", False)],
 )
-def test_the_spec_51a44e4_admissions(command, admitted):
+def test_the_spec_52033ac_admissions(command, admitted):
     assert (denylist.refusal(command) is None) is admitted, (command, denylist.refusal(command))

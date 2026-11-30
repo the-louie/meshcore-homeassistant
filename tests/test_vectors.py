@@ -32,7 +32,7 @@ def test_the_vectors_are_the_specs_unchanged():
     assert set(pinned) == {"key-backup-vectors.json", "malive-vectors.json", "mcc3-vectors.json"}
     for name, digest in pinned.items():
         assert hashlib.sha256((VECTORS / name).read_bytes()).hexdigest() == digest, name
-    assert (VECTORS / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 51a44e4")
+    assert (VECTORS / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 52033ac")
 
 
 # -- the key backup file ---------------------------------------------------------------------

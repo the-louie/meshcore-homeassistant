@@ -114,7 +114,7 @@ async def _with_nodes(hass, config_entry, mqtt_client, file_upload_ready):
 async def _battery(hass, config_entry):
     """Open the options and choose the battery from the menu."""
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert result["type"] is FlowResultType.MENU and result["menu_options"] == ["battery", "map"]
+    assert result["type"] is FlowResultType.MENU and result["menu_options"] == ["battery", "map", "book"]
     return await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "battery"})
 
 

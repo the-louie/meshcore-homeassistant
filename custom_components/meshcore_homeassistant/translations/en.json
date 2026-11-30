@@ -29,7 +29,8 @@
         "title": "Options",
         "menu_options": {
           "battery": "Battery type of a node",
-          "map": "Regions on the map card"
+          "map": "Regions on the map card",
+          "book": "The node list on the command server"
         }
       },
       "battery": {
@@ -55,10 +56,24 @@
         "data_description": {
           "map_regions": "Three letters each, separated by commas, for example JKG, LPI. Leave empty to use only your nodes' regions."
         }
+      },
+      "book": {
+        "title": "Your node list on the command server",
+        "description": "Your node list (the nodes, their names and versions, and the ones you removed) is kept sealed on the command server so your other mccontrol and Home Assistant see it; only your key opens it. Home Assistant reads it, adds what it learns from your nodes' messages, and writes it back at most once a minute. A device you remove here is removed there too, and stays out until you add it back with the add_node action.",
+        "data": {
+          "book": "Keep the node list on the command server"
+        }
+      },
+      "book_off": {
+        "title": "Switch the node list off?",
+        "description": "The copy on the command server is deleted now, and Home Assistant stops reading and writing it. Your other mccontrol keep their own copies and may write it again. Home Assistant keeps its copy, for when you switch it on again."
       }
     },
     "abort": {
       "no_nodes": "No node has been found yet. Wait until a node's message has been read, then try again."
+    },
+    "error": {
+      "not_connected": "Not connected to the command server, so its copy could not be deleted. Nothing was changed; try again."
     }
   },
   "selector": {
@@ -180,6 +195,24 @@
           "description": "Which key to replace, when more than one is set up."
         }
       }
+    },
+    "add_node": {
+      "name": "Add a node",
+      "description": "Adds a node to your node list by its key, also one you removed before: it becomes a device here (unavailable until a message from it opens) and shows in your other mccontrol. Nothing is sent to the node.",
+      "fields": {
+        "node": {
+          "name": "Node key",
+          "description": "The node's public key, 64 hex characters."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Your name for the node, at most 40 characters."
+        },
+        "config_entry_id": {
+          "name": "Key",
+          "description": "Whose node list, when more than one key is set up."
+        }
+      }
     }
   },
   "exceptions": {
@@ -190,7 +223,7 @@
       "message": "{node} is not a node key: a key is 64 hex characters."
     },
     "which_entry": {
-      "message": "Name the key to replace: more than one, or none, is set up."
+      "message": "Name the key: more than one, or none, is set up."
     },
     "replace_key_refused": {
       "message": "The key was not replaced: {why}."

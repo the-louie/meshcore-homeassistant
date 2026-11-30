@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from custom_components.meshcore_homeassistant.const import BROKER_HOST, BROKER_PORT, SOURCE_ALIVE, SOURCE_ANNOUNCE
 from custom_components.meshcore_homeassistant.hub import LouHub, best_catcher
-from custom_components.meshcore_homeassistant.lou import keys
+from custom_components.meshcore_homeassistant.lou import book, keys
 
 from .conftest import OWNER_SEED
 from .sealing import alive_payload, announce_entry
@@ -155,7 +155,8 @@ async def test_the_client_subscribes_and_publishes_nothing_by_itself(hass, mqtt_
     assert keys.public_key_hex(OWNER_SEED) not in user + password
     h._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
     topics = [c.args[0] for c in mqtt_client.subscribe.call_args_list]
-    assert topics == ["mcc/alive/+", "mcc/node/+", h.reply_topic]
+    assert topics == ["mcc/alive/+", "mcc/node/+", h.reply_topic, h.book_topic]  # the exact book topic, never +
+    assert h.book_topic == "mcc/book/" + book.book_ids(OWNER_SEED)[0]
     assert h.reply_topic.startswith("mcc/r/") and len(h.reply_topic) == 6 + 32
     assert h.connected
     h._on_pre_connect(mqtt_client, None)  # a reconnect gets a fresh token
