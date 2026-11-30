@@ -50,6 +50,8 @@ ALIVE_PLAIN = 160
 ALIVE_SIZE = 1 + NONCE_LEN + ALIVE_PLAIN + TAG_LEN  # 189
 ALIVE_FLAG_CLOCK = 0x08
 ALIVE_FLAG_RELAY = 0x10
+# The battery (lou-21, byte 31): 2500 + 20 x b mV, 0 no reading (and every node before lou-21).
+ALIVE_BATTERY_BASE_MV, ALIVE_BATTERY_STEP_MV = 2500, 20
 ALIVE_FIELDS = ("boot", "sequence", "uptime", "clock", "last_counter", "interval")
 
 ANNOUNCE_SIZE, ANNOUNCE_SEALED, ANNOUNCE_TAG = 101, 47, 8
@@ -167,6 +169,7 @@ def open_alive_fields(key: bytes, payload) -> dict:
         mesh=p[25],
         fingerprint=p[26:30].hex().upper(),
         via=p[30],
+        battery_mv=None if p[31] == 0 else ALIVE_BATTERY_BASE_MV + ALIVE_BATTERY_STEP_MV * p[31],
         relay=bool(p[24] & ALIVE_FLAG_RELAY),
     )
     at = 32

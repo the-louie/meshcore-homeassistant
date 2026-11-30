@@ -256,6 +256,22 @@
    "read": true
   },
   {
+   "text": "get announce.low",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
+   "text": "get announce.critical",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
    "text": "get",
    "group": "reads",
    "kind": "text",
@@ -873,6 +889,28 @@
     "off"
    ],
    "examples": [],
+   "read": false
+  },
+  {
+   "text": "set announce.low",
+   "group": "node",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "3600",
+    "0"
+   ],
+   "read": false
+  },
+  {
+   "text": "set announce.critical",
+   "group": "node",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "3400",
+    "0"
+   ],
    "read": false
   },
   {

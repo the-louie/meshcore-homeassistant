@@ -43,9 +43,14 @@ def test_an_alive_of_ours_gives_the_node():
     n = hub().read(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, ALIVE).encode(), True, NOW)
     assert n.key == NODE and n.source == SOURCE_ALIVE
     assert (n.name, n.version, n.uptime, n.boot, n.sequence) == ("SE-JKP-LOUTEST", "lou-21-rc", 3600, 3, 5)
-    assert n.battery_mv is None  # the alive message has no battery field
+    assert n.battery_mv is None  # a node before lou-21 leaves the battery byte 0
     assert n.clock_set and n.last_heard == datetime.fromtimestamp(1795000000, UTC)
     assert n.catcher is None
+
+
+def test_a_lou21_alive_carries_the_battery():
+    n = hub().read(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, dict(ALIVE, battery_mv=3920)).encode(), True, NOW)
+    assert n.battery_mv == 3920
 
 
 def test_an_alive_without_a_clock_is_heard_now_live_and_unknown_retained():
