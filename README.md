@@ -49,7 +49,7 @@ The integration is installed through [HACS](https://hacs.xyz) as a custom reposi
 ## Set up
 
 1. Go to **Settings**, **Devices & services**, **Add integration**, and pick
-   **MeshCore lou nodes**.
+   **meshcore-homeassistant**.
 2. Upload your key backup file (the `.json` file mccontrol saved; a file with only the 64 hex
    characters of the key also works) and type its passphrase.
 3. Your nodes appear as their messages are read: nodes with Wi-Fi within seconds, nodes without
