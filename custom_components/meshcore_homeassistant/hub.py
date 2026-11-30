@@ -140,13 +140,13 @@ class LouHub:
             return None
         if self._seen_entries.get(key) == bytes(payload):
             return None
-        self._seen_entries[key] = bytes(payload)
         fields = self.opener.node(key, payload)
+        self._seen_entries[key] = bytes(payload)
         if fields is None:
             return None
         current = [c for c in fields["catchers"] if c["list"] == 0] or fields["catchers"]
         heard = _ts(max(c["arrival"] for c in current)) if current else None
-        own = {k: n.name for k, n in self.nodes.items()}
+        own = {k: n.name for k, n in dict(self.nodes).items()}  # a copy: the loop may add one
         best = best_catcher(fields["catchers"], own)
         catcher = (
             Catcher(
