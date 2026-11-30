@@ -145,6 +145,14 @@ async def _replace(hass, passphrase=PASSPHRASE, **data):
     return response, notify
 
 
+def _kept(data, nodes):
+    """The entry keeps the old key with these nodes, for 30 days from about now."""
+    kept = data[CONF_OLD_KEYS]
+    assert set(kept) == {OWNER} and kept[OWNER]["seed"] == OWNER_SEED.lower() and kept[OWNER]["nodes"] == nodes
+    assert abs(kept[OWNER]["kept_until"] - (time.time() + rekey.KEEP_SECS)) < 60
+    return True
+
+
 def _by_node(response):
     return {n["node"]: n for n in response["nodes"]}
 
@@ -171,7 +179,8 @@ async def test_every_wifi_node_moves_and_the_old_key_stays_for_the_one_without(
     data = config_entry.data
     assert data[CONF_PUBLIC_KEY] == new and keys.public_key_hex(data[CONF_SEED]) == new
     assert config_entry.unique_id == new and config_entry.title.endswith(new[:8])
-    assert data[CONF_OLD_KEYS] == {OWNER: {"seed": OWNER_SEED.lower(), "nodes": [SOLAR]}}
+    assert _kept(data, [SOLAR])
+    assert response["not_seen"]["count"] == 0 and response["not_seen"]["result"] == "stays on the old key"
 
     # the backup file: an mccontrol key backup of the new key, at a random /local URL
     url = response["backup_url"]
@@ -182,6 +191,7 @@ async def test_every_wifi_node_moves_and_the_old_key_stays_for_the_one_without(
         keyfile.read(path.read_text(), "wrong")
     text = notify.call_args.args[1]
     assert url in text and "mccontrol" in text and "lost" in text
+    assert "not seen yet: stays on the old key (0 known" in text and "30 days" in text
 
     # never shown or logged: the new seed, nor the old one
     for secret in (data[CONF_SEED], OWNER_SEED):
@@ -202,18 +212,62 @@ async def test_every_wifi_node_moves_and_the_old_key_stays_for_the_one_without(
     assert solar.state == OWNER[:8] and solar.attributes["in_use"] is False
 
 
-async def test_the_old_key_is_dropped_once_no_node_uses_it(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+async def test_the_old_key_is_kept_30_days_then_dropped_if_no_node_is_on_it(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
     a = Node(NODE_SEED, name="A")
     await _world(hass, config_entry, mqtt_client, a)
     response, _notify = await _replace(hass)
     new_seed = config_entry.data[CONF_SEED]
-    assert OWNER in config_entry.data[CONF_OLD_KEYS]
     hub = config_entry.runtime_data
     # mccontrol, with the imported key, moves the node without Wi-Fi: its announce opens under the new key
     await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(new_seed, SOLAR_SEED, dict(ANNOUNCE, sequence=9))))
+    assert _kept(config_entry.data, [])  # no node on it, but within its 30 days
+    assert OWNER in hub.openers
+    later = time.time() + rekey.KEEP_SECS + 60
+    with patch("custom_components.meshcore_homeassistant.hub.time.time", return_value=later):
+        await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()))
     assert config_entry.data[CONF_OLD_KEYS] == {}
     assert set(hub.openers) == {response["public_key"]}
     assert config_entry.runtime_data is hub  # no reload for that
+
+
+async def test_a_node_not_seen_at_the_replacement_still_opens_later_and_keeps_the_old_key(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """A node without Wi-Fi whose announce had not come when the key was replaced: it is not lost."""
+    a = Node(NODE_SEED, name="A")
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    response, notify = await _replace(hass)
+    assert _kept(config_entry.data, []) and response["not_seen"]["count"] == 0
+    assert "not seen yet: stays on the old key" in notify.call_args.args[1]
+    hub = config_entry.runtime_data
+    assert OWNER in hub.openers  # after the reload too
+    await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE)))
+    assert hub.nodes[SOLAR].owner == OWNER
+    assert config_entry.data[CONF_OLD_KEYS][OWNER]["nodes"] == [SOLAR]
+    # 30 days on, a node is on it: it stays
+    later = time.time() + rekey.KEEP_SECS + 60
+    with patch("custom_components.meshcore_homeassistant.hub.time.time", return_value=later):
+        await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(OWNER_SEED, SOLAR_SEED, dict(ANNOUNCE, sequence=3))))
+    assert OWNER in hub.openers and config_entry.data[CONF_OLD_KEYS][OWNER]["nodes"] == [SOLAR]
+    # a restart reads the kept key back, and drops nothing that is listed
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert OWNER in config_entry.runtime_data.openers
+
+
+async def test_a_listed_node_not_seen_since_the_restart_is_counted(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    """A kept key lists a node Home Assistant has not heard since it started: it is counted as not seen."""
+    old = "3132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F50"
+    old_public = keys.public_key_hex(old)
+    hass.config_entries.async_update_entry(config_entry, data={
+        **config_entry.data, CONF_OLD_KEYS: {old_public: {"seed": old, "nodes": [SOLAR], "kept_until": 0}}})
+    a = Node(NODE_SEED, name="A")
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    response, notify = await _replace(hass)
+    assert response["not_seen"]["count"] == 1 and "(1 known" in notify.call_args.args[1]
+    assert config_entry.data[CONF_OLD_KEYS][old_public]["nodes"] == [SOLAR]
 
 
 async def test_the_first_node_not_moving_stops_everything(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
@@ -253,7 +307,7 @@ async def test_a_node_that_takes_the_offer_but_not_the_confirm_stays_on_the_old_
     assert got[NODE]["result"] == "moved"
     assert got[NODE2]["result"] == "failed" and "60 minutes" in got[NODE2]["reason"]
     assert b.owner == OWNER and b.waiting == new  # the offer waits on the node, unused
-    assert config_entry.data[CONF_OLD_KEYS] == {OWNER: {"seed": OWNER_SEED.lower(), "nodes": [NODE2]}}
+    assert _kept(config_entry.data, [NODE2])
     # after the reload B is still commanded with the old key, A with the new
     hub = config_entry.runtime_data
     b.lose_new = False
@@ -276,7 +330,7 @@ async def test_a_node_whose_confirm_answer_was_lost_is_found_on_the_new_key_by_i
     response, _notify = await _replace(hass)
     new = response["public_key"]
     assert _by_node(response)[NODE2]["result"] == "failed" and b.owner == new
-    assert config_entry.data[CONF_OLD_KEYS] == {}
+    assert _kept(config_entry.data, [])
     hub = config_entry.runtime_data
     await _deliver(hass, hub, _msg(f"mcc/alive/{NODE2}", b.alive()))
     assert hub.nodes[NODE2].owner == new
@@ -291,7 +345,7 @@ async def test_a_node_that_moved_without_a_new_alive_is_moved_but_not_verified(
         response, _notify = await _replace(hass)
     got = _by_node(response)[NODE]
     assert got["result"] == "moved" and not got["verified"] and "no alive" in got["reason"]
-    assert response["key_replaced"] and config_entry.data[CONF_OLD_KEYS] == {}
+    assert response["key_replaced"] and _kept(config_entry.data, [])
 
 
 async def test_the_action_needs_a_passphrase_and_one_key(hass, config_entry, mqtt_client, file_upload_ready, config_dir):

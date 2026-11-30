@@ -9,7 +9,9 @@
 - The action `meshcore_homeassistant.replace_key`: a new command key, moved to every reachable
   node with Wi-Fi one at a time (rekey, a confirm signed by the new key, the new alive), stored
   in Home Assistant with the old key kept only for nodes that did not move, and handed over as
-  an mccontrol key backup file through a download link that lasts 24 hours.
+  an mccontrol key backup file through a download link that lasts 24 hours. The old key is
+  kept 30 days even with no node seen on it, so a node not seen yet is not lost, and after that
+  only while a node is seen on it; the result lists the nodes not seen yet.
 - A Command key sensor per node: which key it is on.
 - The vendored spec files are mccontrol-spec 0f1b52d.
 
