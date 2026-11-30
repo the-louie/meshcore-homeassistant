@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-beta.3
+
+- The spec is mccontrol-spec 51a44e4: a whole `time <epoch>` (ten digits, at or after
+  2025-01-01) now travels to lou-21 nodes, `filter` and its subcommands are admitted, and the
+  command table knows the lou-21 settings (cutoff, watchdog, advert.spread/limit, clock.mesh,
+  retx, filter).
+
 ## 0.3.0-beta.2
 
 - The map card stayed grey after it was added to a dashboard: Home Assistant re-attaches a card

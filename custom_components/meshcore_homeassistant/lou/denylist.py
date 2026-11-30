@@ -2,7 +2,8 @@
 
 The rule is mccontrol-cli's `denylist.refusal`, which mirrors the firmware's
 `mqttCtrlCommandDenied` and the admitted verbs: empty, then '|', then the families (boundary:
-end, a space or a dot after the prefix, any case), then the bare prefixes of the secrets, then
+end, a space or a dot after the prefix, any case) unless it is a whole clock step at or after
+the spec's floor, then the bare prefixes of the secrets, then
 a broker slot's credential read, then a bare set/get, then the verbs; anything else is not
 admitted. The firmware is the authority: a node refuses what it refuses whatever this says.
 The integration checks this before it seals anything, so a denied command is never sent.
@@ -11,6 +12,7 @@ The integration checks this before it seals anything, so a denied command is nev
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 SPEC = Path(__file__).parent / "spec"
@@ -21,6 +23,14 @@ PREFIXES: tuple[str, ...] = tuple(DATA["prefixes"])
 SLOT_CREDENTIAL_LEAVES: tuple[str, ...] = tuple(DATA["slot_credential_leaves"])
 VERBS: tuple[tuple[str, bool], ...] = tuple((v["text"], v["exact"]) for v in DATA["verbs"])
 MESSAGES: dict[str, str] = DATA["messages"]
+CLOCK_STEP = re.compile(DATA["mesh"]["clock_step_pattern"])
+CLOCK_STEP_FLOOR: int = DATA["mesh"]["clock_step_floor"]
+
+
+def clock_step(text: str) -> bool:
+    """A whole `time <epoch>`, ten digits, at or after the floor: from lou-21 it travels on both
+    roads (`mqttCtrlMeshClockStep`); an earlier time stays denied with the clock family."""
+    return CLOCK_STEP.fullmatch(text) is not None and CLOCK_STEP_FLOOR <= int(text[5:]) <= 0xFFFFFFFF
 
 
 def _boundary(text: str, prefix: str) -> bool:
@@ -49,6 +59,8 @@ def refusal(command: str | None) -> str | None:
     if "|" in text:
         return MESSAGES["separator"]
     low = text.lower()
+    if clock_step(text):
+        return None
     for prefix, why in FAMILIES:
         if _boundary(text, prefix):
             return MESSAGES["family"].format(why=why)
