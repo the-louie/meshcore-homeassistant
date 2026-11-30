@@ -1,0 +1,2580 @@
+{
+ "items": [
+  {
+   "id": "457a80d5-fa49-49e9-bb7e-3002940276e0",
+   "publicKey": "d7341f81958483029e58b50a7aa6fd6d0d7711f8e367ed66b74ddd8ac38ef743",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Kvarnhed-D734",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795958610000
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "62971ee4-e9f5-4955-b6bb-fc66c8bbddb6",
+    "c1bbd771-824d-4ded-b39c-b5122546f58f",
+    "144bf702-1b06-495e-98cb-9c2d9504d2bc"
+   ],
+   "lastSeen": 1795958610000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.2478,
+   "lng": 14.9635
+  },
+  {
+   "id": "fe5b7413-9427-4806-9a8b-a0a7e9c923ba",
+   "publicKey": "a7ed8165d6659a6a0072562702dc978d95c004a2e5ba8e84d7c2ebf8e5bf3720",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Vassudden-A7ED",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "4ccd96cd-223a-4c07-9786-066b58c48a10",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795955884000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1795946889811
+    }
+   ],
+   "knownNeighborCount": 5,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "5c9c075f-9cf8-4631-a732-ead3b285c89b",
+    "b95566eb-0e28-40cd-bc81-73cd2ebc48ca",
+    "c787f2d6-2262-4ffc-86a4-e273443d86df",
+    "120fbb23-1d6e-4dc4-9099-638a4bc65022"
+   ],
+   "lastSeen": 1795955884000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.4292,
+   "lng": 14.9063
+  },
+  {
+   "id": "878b108c-781f-4e1e-b690-3a9f93a12af8",
+   "publicKey": "96dd44350c44668e07a09aaf8dd955375c9dc2764a6e08e76c160a81eb4f045f",
+   "nodeType": 4,
+   "nodeTypeName": "sensor",
+   "name": "SE-JKP-Tallåsen-96DD",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795937872000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795540066631
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795114114380
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "5cda7937-84c4-4b8d-94b2-48a86804fc5c",
+    "144bf702-1b06-495e-98cb-9c2d9504d2bc",
+    "9b246ef3-3d0a-43f8-af4c-896631d7c489",
+    "6e015fbd-3310-4d48-a1ad-e5f65da50cc5"
+   ],
+   "lastSeen": 1795937872000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.1805,
+   "lng": 15.0122
+  },
+  {
+   "id": "45724b2f-6c46-4cfc-a625-f3c22da58e15",
+   "publicKey": "2f882e967ccf978592c1260e188242b8a69a8949969fd102333817cebbacba90",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Stenhult-2F88",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795922589000
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "1e937077-85c9-4773-8978-c1c306e17b8c",
+    "90b46f00-c0a7-42cc-bafe-b6f1d81ff88e",
+    "a5c5a1da-7de2-47c3-8257-fda70d4729ff"
+   ],
+   "lastSeen": 1795922589000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.4451,
+   "lng": 14.5097
+  },
+  {
+   "id": "83ae5e51-79e4-4303-a716-4d040f69baec",
+   "publicKey": "dab06e25051c7e5084d7b5dcd6e9027c419bb4b4e1e8e6f5b4377807f2664e8b",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Rönnås-DAB0",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "dad82b55-990b-4767-85ec-27e76aeaf995",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795910892000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795795125214
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "dba3025c-eeb3-4fda-9423-767110475a66",
+    "6e015fbd-3310-4d48-a1ad-e5f65da50cc5",
+    "003ea9c8-6cf7-42e9-9470-2a974a03e471"
+   ],
+   "lastSeen": 1795910892000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.3619,
+   "lng": 14.9007
+  },
+  {
+   "id": "58f8b27c-2163-4f6e-b977-5d90652af41f",
+   "publicKey": "43fc4b51bca39e417b5b2d32bdfb7c54b0b70f96989f4c2891db77bbe3c68c08",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Granliden-43FC",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795854447000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795461678919
+    }
+   ],
+   "knownNeighborCount": 1,
+   "neighborIds": [
+    "1d44c346-62b4-4787-87de-8779cdf03112"
+   ],
+   "lastSeen": 1795854447000,
+   "stale": false,
+   "possiblyForeign": false
+  },
+  {
+   "id": "ea3bc742-ca09-4fc3-97dc-470443348158",
+   "publicKey": "8d6fc5224ae81b68d3980bb44b7c9a8746333acfed2fef0337497b7a184bc01b",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Brunnsäter-8D6F",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "3c02b521-4b54-49b7-91f7-331b13df153b",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795854030000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1795501434220
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795559867806
+    }
+   ],
+   "knownNeighborCount": 1,
+   "neighborIds": [
+    "06f4fd22-d13c-4b84-a8aa-a4db373854c9"
+   ],
+   "lastSeen": 1795854030000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.0887,
+   "lng": 14.3886
+  },
+  {
+   "id": "23c071da-6e04-4731-9e14-9148d5b1f743",
+   "publicKey": "d3e36484ae7eecc670798b19db7a239c058ac3ef214e47d07018d49024dc53ab",
+   "nodeType": 3,
+   "nodeTypeName": "room_server",
+   "name": "SE-JKP-Klippheden-D3E3",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795847619000
+    }
+   ],
+   "knownNeighborCount": 6,
+   "neighborIds": [
+    "5cda7937-84c4-4b8d-94b2-48a86804fc5c",
+    "60a6140c-9059-4f85-b8ea-7382c48ad5e9",
+    "c1bbd771-824d-4ded-b39c-b5122546f58f",
+    "63cab1d0-2475-4e9d-a294-f91fa7d6d564",
+    "f5d4865a-7c14-4f5e-abe0-4b7c5b43983e",
+    "120fbb23-1d6e-4dc4-9099-638a4bc65022"
+   ],
+   "lastSeen": 1795847619000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.0406,
+   "lng": 14.4363
+  },
+  {
+   "id": "603b0a35-65ab-4c84-8199-8d8c96ad320a",
+   "publicKey": "abec63f7197b50bfb73d26d0641b5fb3525f77318fdaa078512ab3bc596d3079",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Enbacken-ABEC",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "adbf34c3-666c-403e-a8a2-30d3f6bbf023",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795830695000
+    }
+   ],
+   "knownNeighborCount": 0,
+   "neighborIds": [],
+   "lastSeen": 1795830695000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8"
+  },
+  {
+   "id": "b95566eb-0e28-40cd-bc81-73cd2ebc48ca",
+   "publicKey": "c4c7c5e7347b137be4f99b0380f881f195e04629c3eca05d797622b5018ba977",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Tallåsen-C4C7",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "968c947d-13de-47f1-b947-9f69a33640a2",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795794345000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795729525084
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1795695469218
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "fe5b7413-9427-4806-9a8b-a0a7e9c923ba",
+    "958db981-1005-43c3-9ff1-23ce15f0c27b",
+    "769c4bed-d662-48ca-bead-16c447581eef"
+   ],
+   "lastSeen": 1795794345000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.3906,
+   "lng": 14.9363
+  },
+  {
+   "id": "144bf702-1b06-495e-98cb-9c2d9504d2bc",
+   "publicKey": "33a063d604440213610ce14eb78a70edef1bf781e7b520885dddabaf7efbd050",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Lindnäs-33A0",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795782412000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795460941457
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1795553272944
+    }
+   ],
+   "knownNeighborCount": 7,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "457a80d5-fa49-49e9-bb7e-3002940276e0",
+    "958db981-1005-43c3-9ff1-23ce15f0c27b",
+    "878b108c-781f-4e1e-b690-3a9f93a12af8",
+    "023926c3-d2f9-41a1-b80f-ee4889300879",
+    "1d44c346-62b4-4787-87de-8779cdf03112",
+    "05452c73-f5fa-44df-bc13-f05f7e8164e1"
+   ],
+   "lastSeen": 1795782412000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.1929,
+   "lng": 14.8531
+  },
+  {
+   "id": "3b6f9981-5e97-4e14-9a4e-441ee0b1d1d9",
+   "publicKey": "aafd9e839b8344f5af1afecbce936f4ba72a677e1701f17913da716dbef42752",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Tallåsen-AAFD",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795768041000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1795714121406
+    }
+   ],
+   "knownNeighborCount": 5,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "6e015fbd-3310-4d48-a1ad-e5f65da50cc5",
+    "a10b3292-40a0-4764-93c5-c71613f4cd2c",
+    "958db981-1005-43c3-9ff1-23ce15f0c27b",
+    "9054cea1-818a-419f-8e21-d68c220563a3"
+   ],
+   "lastSeen": 1795768041000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.4297,
+   "lng": 15.0093
+  },
+  {
+   "id": "6a254c88-a5e2-4967-8d80-1925d1aa7ad4",
+   "publicKey": "57340c24b20065201bab2297162c98ef6bab11aeabca682ba15b24a534f0840d",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Ljungmo-5734",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "788f186d-7bf4-41f4-bebe-be511e8057e3",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795700748000
+    }
+   ],
+   "knownNeighborCount": 0,
+   "neighborIds": [],
+   "lastSeen": 1795700748000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.3202,
+   "lng": 14.7231
+  },
+  {
+   "id": "a10b3292-40a0-4764-93c5-c71613f4cd2c",
+   "publicKey": "43cf3491df5a91bc3cded77231fd87c932fb1d005b554afcb0873ad31540d064",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Sjöbacka-43CF",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "cf9b1756-91da-41d7-8593-82ffdb79b437",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795676710000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795321909851
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794893558850
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "f93f687d-7012-4a11-a5e6-d904333764dc",
+    "954584e0-6162-4b22-9a3c-0b658c4a21a3",
+    "3b6f9981-5e97-4e14-9a4e-441ee0b1d1d9"
+   ],
+   "lastSeen": 1795676710000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.4986,
+   "lng": 14.8308
+  },
+  {
+   "id": "8466e476-b37f-4e5f-90ca-cd32c30f86ec",
+   "publicKey": "da877dda7af9dd6c9cf7eb1eb01ff3d92375dfd748f9c659435f3b8a351bf78d",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Furuberg-DA87",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795673199000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795402952458
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "cbe6bbbe-c1c3-413f-b2e7-ecbcbcf15dba",
+    "ad8cada9-a50c-4f6e-9194-7277f4d7f079"
+   ],
+   "lastSeen": 1795673199000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.1461,
+   "lng": 14.7979
+  },
+  {
+   "id": "b42ad2e7-6430-4115-a061-0164f7c35083",
+   "publicKey": "f797a1b7989898ead4d431f8dbf5a7b4260936d80813bf089f9e792103ec62ba",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Hasselmo-F797",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795611044000
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "1e937077-85c9-4773-8978-c1c306e17b8c",
+    "bcc29e13-5d51-4b67-b572-5ce9cbf5218f"
+   ],
+   "lastSeen": 1795611044000,
+   "stale": false,
+   "possiblyForeign": false
+  },
+  {
+   "id": "8474a933-e460-4337-9126-be205fbe81fa",
+   "publicKey": "24b839ac3ca2460c1865ef6e299d801058f6b342148457bed2fd2b019c041d3c",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Aspliden-24B8",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795609948000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795267316990
+    }
+   ],
+   "knownNeighborCount": 5,
+   "neighborIds": [
+    "023926c3-d2f9-41a1-b80f-ee4889300879",
+    "fce44ab8-a99a-4060-bddb-9b6ec81da7fd",
+    "05452c73-f5fa-44df-bc13-f05f7e8164e1",
+    "06f4fd22-d13c-4b84-a8aa-a4db373854c9",
+    "802518c1-ac15-4f22-ab81-e9cac98f0a0d"
+   ],
+   "lastSeen": 1795609948000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.3155,
+   "lng": 14.8649
+  },
+  {
+   "id": "05452c73-f5fa-44df-bc13-f05f7e8164e1",
+   "publicKey": "17db45c7c64887d25ace68c69ffe0ecc692804d92db5d1a564005c533485df36",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Hasselmo-17DB",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "e438a218-1149-4b53-8531-39fb4b70d8ad",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795576078000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795274868430
+    }
+   ],
+   "knownNeighborCount": 7,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "cbe6bbbe-c1c3-413f-b2e7-ecbcbcf15dba",
+    "8474a933-e460-4337-9126-be205fbe81fa",
+    "9054cea1-818a-419f-8e21-d68c220563a3",
+    "f70f750a-904f-4ebe-84d4-85d4b5d98452",
+    "1d44c346-62b4-4787-87de-8779cdf03112",
+    "144bf702-1b06-495e-98cb-9c2d9504d2bc"
+   ],
+   "lastSeen": 1795576078000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8"
+  },
+  {
+   "id": "a5e0bc68-44e6-4de8-bf52-1e6ae5622d04",
+   "publicKey": "059ca40bc7ac4a7257dcbe63e2b08b8498a17fb8b0a25fded43dbc2620b71d5e",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Ekdungen-059C",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795561659000
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "62971ee4-e9f5-4955-b6bb-fc66c8bbddb6",
+    "d419b53f-48ed-4db2-82ed-5bc68620ff1c"
+   ],
+   "lastSeen": 1795561659000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.0297,
+   "lng": 14.7213
+  },
+  {
+   "id": "081e62a1-f679-4365-999c-7786f80b7f2e",
+   "publicKey": "a6886d1c6c1785a2f97988d2ee28332804cad4ff63a8e9e88701d71622dc0110",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Åkervik-A688",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "cff93d44-b7bb-4951-9b4c-a241ebe57ebf",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795560641000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1795237481670
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "347bcd6e-0b49-438c-8619-32a7c66c5ecb",
+    "954584e0-6162-4b22-9a3c-0b658c4a21a3",
+    "90b46f00-c0a7-42cc-bafe-b6f1d81ff88e"
+   ],
+   "lastSeen": 1795560641000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.3229,
+   "lng": 14.5303
+  },
+  {
+   "id": "62971ee4-e9f5-4955-b6bb-fc66c8bbddb6",
+   "publicKey": "6d88e25c59be57e4cd6eb2daba9db9351e308b2407eec11e78c828a176e82dd7",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-6D88",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795543070000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1795269441461
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "457a80d5-fa49-49e9-bb7e-3002940276e0",
+    "8c562574-429c-4406-8cdf-eef0c4e7efa7",
+    "a5e0bc68-44e6-4de8-bf52-1e6ae5622d04"
+   ],
+   "lastSeen": 1795543070000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.0395,
+   "lng": 14.4359
+  },
+  {
+   "id": "8000c1fe-1881-463c-ad44-42a522143b61",
+   "publicKey": "b59902300d418114ad991475b5b24820204208bdafdf85bb275c637d28118a6f",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Myrtorp-B599",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795542574000
+    }
+   ],
+   "knownNeighborCount": 0,
+   "neighborIds": [],
+   "lastSeen": 1795542574000,
+   "stale": false,
+   "possiblyForeign": false
+  },
+  {
+   "id": "6b83b4d3-8d58-4c37-9c9f-d1cbb757a3d3",
+   "publicKey": "50670edb3a4d4c2abd30f2470e6e43ea4bb826cf5afe56de58ccf79d75e21a07",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Enbacken-5067",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795519940000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795355288882
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "1d44c346-62b4-4787-87de-8779cdf03112",
+    "fce44ab8-a99a-4060-bddb-9b6ec81da7fd"
+   ],
+   "lastSeen": 1795519940000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.15,
+   "lng": 14.8883
+  },
+  {
+   "id": "c1bbd771-824d-4ded-b39c-b5122546f58f",
+   "publicKey": "8b872e8fbfdb954890166341c957a223e689c34cdc6b35681d84d0e42d07d316",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Ljungmo-8B87",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795505227000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795186289859
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "ddcef518-66a7-4d9b-a064-7975c974d8af",
+    "457a80d5-fa49-49e9-bb7e-3002940276e0",
+    "23c071da-6e04-4731-9e14-9148d5b1f743",
+    "d419b53f-48ed-4db2-82ed-5bc68620ff1c"
+   ],
+   "lastSeen": 1795505227000,
+   "stale": false,
+   "possiblyForeign": false
+  },
+  {
+   "id": "f5d4865a-7c14-4f5e-abe0-4b7c5b43983e",
+   "publicKey": "5ad45491420554856a2f5d519607ab25da0727ba343dabe72cbd22b1acef6cf4",
+   "nodeType": 3,
+   "nodeTypeName": "room_server",
+   "name": "SE-JKP-Tallåsen-5AD4",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795487205000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795476352299
+    }
+   ],
+   "knownNeighborCount": 1,
+   "neighborIds": [
+    "23c071da-6e04-4731-9e14-9148d5b1f743"
+   ],
+   "lastSeen": 1795487205000,
+   "stale": false,
+   "possiblyForeign": false,
+   "lat": 58.3534,
+   "lng": 14.7163
+  },
+  {
+   "id": "003ea9c8-6cf7-42e9-9470-2a974a03e471",
+   "publicKey": "dee90bc711cb53b59bab8a9fb391072ffab67f3e22f4683b571d13de53356f0d",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Granliden-DEE9",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "0e066051-3971-4b97-834e-ed3c7e79d857",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795470890000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795413837132
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1795452221122
+    }
+   ],
+   "knownNeighborCount": 5,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "9054cea1-818a-419f-8e21-d68c220563a3",
+    "cbe6bbbe-c1c3-413f-b2e7-ecbcbcf15dba",
+    "83ae5e51-79e4-4303-a716-4d040f69baec",
+    "17e713f6-965f-48ea-82ae-c0f3c35adce3"
+   ],
+   "lastSeen": 1795470890000,
+   "stale": false,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.1828,
+   "lng": 14.9518
+  },
+  {
+   "id": "661b3c49-841e-4230-b5cd-9f2b3a186a63",
+   "publicKey": "a83a9ef4b15ef371a1c609d0ad4543306db2f9d04d6622aff8b7008387d84cf2",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Björkhult-A83A",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795391392000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1795029098738
+    }
+   ],
+   "knownNeighborCount": 1,
+   "neighborIds": [
+    "954584e0-6162-4b22-9a3c-0b658c4a21a3"
+   ],
+   "lastSeen": 1795391392000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.4566,
+   "lng": 14.7688
+  },
+  {
+   "id": "51030302-3a64-4821-8a4e-cc729b89eb44",
+   "publicKey": "b983e0e8f5741e70f4688cc9f25248d9ef372893649b93968a913d9c3eb2104c",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Ekdungen-B983",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "82585035-273c-49cb-9e2b-012590096f71",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795382518000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795066218946
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "e417ee89-4a6e-4482-995b-0c4e7c3c4d66",
+    "8a0c8b2c-b519-40a1-95ff-f2f4393fbff7"
+   ],
+   "lastSeen": 1795382518000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.2952,
+   "lng": 14.5708
+  },
+  {
+   "id": "5c9c075f-9cf8-4631-a732-ead3b285c89b",
+   "publicKey": "cdaf17b46c2067e8f8df402b1ed5d296836582549e15c904b82cdef4136206f1",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Ekdungen-CDAF",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795377491000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1795315279947
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1795330344358
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "fe5b7413-9427-4806-9a8b-a0a7e9c923ba",
+    "6aa86a25-a5d3-49bd-a338-e7c0136f0155",
+    "ea15e580-40d1-4ce4-b923-9b44b561f5ed"
+   ],
+   "lastSeen": 1795377491000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.4651,
+   "lng": 15.0731
+  },
+  {
+   "id": "1e937077-85c9-4773-8978-c1c306e17b8c",
+   "publicKey": "3afad9c038d83c82ddc5ffc165a2a37f9ab747e2d343bfdb03662f59ace9baba",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Stenhult-3AFA",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795375041000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795074972650
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794513021494
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "45724b2f-6c46-4cfc-a625-f3c22da58e15",
+    "2b106981-f35b-480c-b1a0-3963ff14bd87",
+    "b42ad2e7-6430-4115-a061-0164f7c35083"
+   ],
+   "lastSeen": 1795375041000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.3882,
+   "lng": 14.586
+  },
+  {
+   "id": "802518c1-ac15-4f22-ab81-e9cac98f0a0d",
+   "publicKey": "791b49e8a5c8ef3dd3080d9d504120eeac1fd0ef4a143032797505ff679d8010",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Kvarnhed-791B",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795371591000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795149234402
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "bbb44c0e-76dc-447d-8d4d-109ad818353b",
+    "00d0d4f5-5ad7-48d2-a0d6-472e3d808c57",
+    "8474a933-e460-4337-9126-be205fbe81fa"
+   ],
+   "lastSeen": 1795371591000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.1452,
+   "lng": 15.071
+  },
+  {
+   "id": "e4211683-3693-4e7f-8b90-af76124704ce",
+   "publicKey": "f56e00e671e92b212a4e640ead968a5596ce33b0fa9f122f1d7ca364fe7d18de",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-F56E",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "fbe2a8b1-cdd0-493c-9357-0bc8057826e2",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795358414000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1795231747441
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1795287304982
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "bcc29e13-5d51-4b67-b572-5ce9cbf5218f"
+   ],
+   "lastSeen": 1795358414000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.27,
+   "lng": 14.5853
+  },
+  {
+   "id": "f2e9ab13-967b-4b85-9225-c420f00f421f",
+   "publicKey": "923f68206d9f896739d2de49977909cc08e4fb5f5807e302a7d73fc563c3e7ec",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Hasselmo-923F",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795353528000
+    }
+   ],
+   "knownNeighborCount": 0,
+   "neighborIds": [],
+   "lastSeen": 1795353528000,
+   "stale": true,
+   "possiblyForeign": false
+  },
+  {
+   "id": "c787f2d6-2262-4ffc-86a4-e273443d86df",
+   "publicKey": "3632a936484ecb9119707a895c63f00bd00426285a54a3cfb453e3b6755cbb66",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Aspliden-3632",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "7431f982-a351-43f9-bdd3-ea6db910a6e7",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795294577000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1795213432919
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "769c4bed-d662-48ca-bead-16c447581eef",
+    "d419b53f-48ed-4db2-82ed-5bc68620ff1c",
+    "fe5b7413-9427-4806-9a8b-a0a7e9c923ba",
+    "605c84d0-9b06-483d-a085-a59d420e1892"
+   ],
+   "lastSeen": 1795294577000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.0329,
+   "lng": 14.6342
+  },
+  {
+   "id": "769c4bed-d662-48ca-bead-16c447581eef",
+   "publicKey": "4fac061f7f0ef933e17d978ca5c4e667bf3ab3bfb9a4dea36c05641cade46eb7",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-4FAC",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795277364000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1795171929979
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1795117474944
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "c787f2d6-2262-4ffc-86a4-e273443d86df",
+    "b95566eb-0e28-40cd-bc81-73cd2ebc48ca",
+    "e417ee89-4a6e-4482-995b-0c4e7c3c4d66",
+    "60a6140c-9059-4f85-b8ea-7382c48ad5e9"
+   ],
+   "lastSeen": 1795277364000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.1572,
+   "lng": 14.6731
+  },
+  {
+   "id": "dba3025c-eeb3-4fda-9423-767110475a66",
+   "publicKey": "37c3e3ed1e8252a229fa9b0ae62d51ba38e09efc0b615debcbab24699331fa41",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Aspliden-37C3",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "e64f01b9-b679-4c35-b5ec-b550a75b04d4",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795272593000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1795170360033
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795086379144
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "83ae5e51-79e4-4303-a716-4d040f69baec",
+    "59f7aeab-1ebf-4eee-89e9-9a5962861cf2"
+   ],
+   "lastSeen": 1795272593000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8"
+  },
+  {
+   "id": "fb653174-2e43-453e-91a8-d027d4170ecb",
+   "publicKey": "e46533c2739972109457a7220d52db32a1ad3975d7befeb368cabe8b64adcae6",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Enbacken-E465",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795262304000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794831442007
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "8a0c8b2c-b519-40a1-95ff-f2f4393fbff7",
+    "d419b53f-48ed-4db2-82ed-5bc68620ff1c"
+   ],
+   "lastSeen": 1795262304000,
+   "stale": true,
+   "possiblyForeign": false
+  },
+  {
+   "id": "90b46f00-c0a7-42cc-bafe-b6f1d81ff88e",
+   "publicKey": "df3d795d1d8aafa4cf769e7fc79aefb65d228deb4b6e06e7fb2a12c45b1e4877",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Lindnäs-DF3D",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "2b6d91bc-f8a8-4361-8baa-60cf522bd248",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795259072000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794834866803
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794770092594
+    }
+   ],
+   "knownNeighborCount": 6,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "17e713f6-965f-48ea-82ae-c0f3c35adce3",
+    "45724b2f-6c46-4cfc-a625-f3c22da58e15",
+    "081e62a1-f679-4365-999c-7786f80b7f2e",
+    "00d0d4f5-5ad7-48d2-a0d6-472e3d808c57",
+    "120fbb23-1d6e-4dc4-9099-638a4bc65022"
+   ],
+   "lastSeen": 1795259072000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.226,
+   "lng": 15.033
+  },
+  {
+   "id": "bcc29e13-5d51-4b67-b572-5ce9cbf5218f",
+   "publicKey": "d02fe3ecc57b6a0bcf4fe17fd86496a0d523c5ff80ba1e83dd16515ae854a4b8",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Ljungmo-D02F",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795244443000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794898450771
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794615324510
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "e4211683-3693-4e7f-8b90-af76124704ce",
+    "f70f750a-904f-4ebe-84d4-85d4b5d98452",
+    "b42ad2e7-6430-4115-a061-0164f7c35083"
+   ],
+   "lastSeen": 1795244443000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.3841,
+   "lng": 14.5354
+  },
+  {
+   "id": "120fbb23-1d6e-4dc4-9099-638a4bc65022",
+   "publicKey": "ef4f572aab7b02fb8ba2e63dba9732e51278159fb72ae85685112bf94a3b8552",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Provnäs-2",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "b1cb1442-c4ec-4531-a6fa-2e412fc47aff",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795241664000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795203075470
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794578018444
+    }
+   ],
+   "knownNeighborCount": 6,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "8bb0fe61-5ec0-441c-a4a0-534979aa4657",
+    "bc92f64e-38f6-46e9-9b25-e6e8df2eb02f",
+    "90b46f00-c0a7-42cc-bafe-b6f1d81ff88e",
+    "fe5b7413-9427-4806-9a8b-a0a7e9c923ba",
+    "23c071da-6e04-4731-9e14-9148d5b1f743"
+   ],
+   "lastSeen": 1795241664000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.2275,
+   "lng": 14.7186
+  },
+  {
+   "id": "347bcd6e-0b49-438c-8619-32a7c66c5ecb",
+   "publicKey": "5f19b608ede38c7dd80605b610f70137ff0bd1f606a5c301f456a71f59ee6d54",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-5F19",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795224333000
+    }
+   ],
+   "knownNeighborCount": 1,
+   "neighborIds": [
+    "081e62a1-f679-4365-999c-7786f80b7f2e"
+   ],
+   "lastSeen": 1795224333000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.2682,
+   "lng": 14.5231
+  },
+  {
+   "id": "5cda7937-84c4-4b8d-94b2-48a86804fc5c",
+   "publicKey": "1079220bacd433a226a3fc241fd97c46a16e7bf270ecbe14bae4561c96df2dcb",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Mossvik-1079",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795218298000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1795068070548
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794773662800
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "23c071da-6e04-4731-9e14-9148d5b1f743",
+    "2b106981-f35b-480c-b1a0-3963ff14bd87",
+    "878b108c-781f-4e1e-b690-3a9f93a12af8"
+   ],
+   "lastSeen": 1795218298000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.0996,
+   "lng": 14.5004
+  },
+  {
+   "id": "9b246ef3-3d0a-43f8-af4c-896631d7c489",
+   "publicKey": "826b4755633cf7ca3cd61402c4e268d157f8ad8a0f8859659eccdb5c9dd05dc1",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Stenhult-826B",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795200127000
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "878b108c-781f-4e1e-b690-3a9f93a12af8"
+   ],
+   "lastSeen": 1795200127000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.4856,
+   "lng": 14.7305
+  },
+  {
+   "id": "9054cea1-818a-419f-8e21-d68c220563a3",
+   "publicKey": "f8bd84ab518ffa563a5eb4022f4569670578b63e0a1308a8a37989b6bdc12986",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Hasselmo-F8BD",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795181548000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794913314128
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "003ea9c8-6cf7-42e9-9470-2a974a03e471",
+    "05452c73-f5fa-44df-bc13-f05f7e8164e1",
+    "a5c5a1da-7de2-47c3-8257-fda70d4729ff",
+    "3b6f9981-5e97-4e14-9a4e-441ee0b1d1d9"
+   ],
+   "lastSeen": 1795181548000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.0426,
+   "lng": 14.7789
+  },
+  {
+   "id": "fc5c9659-ba20-4f46-9c7c-ca26e598a88a",
+   "publicKey": "434fbe69d92d2e32958ef1a0eff6c8329c9f90a0840896ac96fe1093f6df0485",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Ljungmo-434F",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795178267000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1794899485634
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794512078868
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "bbb44c0e-76dc-447d-8d4d-109ad818353b",
+    "e7c1cdd6-137c-4ca0-8fc6-a6dd6b3f3cc8",
+    "e6f5c634-dfcb-4ada-82e0-a76fdc4f61da"
+   ],
+   "lastSeen": 1795178267000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.2702,
+   "lng": 14.5661
+  },
+  {
+   "id": "e7c1cdd6-137c-4ca0-8fc6-a6dd6b3f3cc8",
+   "publicKey": "14fcd2248f401eb31f80b51b1d14c0eb27ad65ed4ee0fc662868ba141985cc80",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Aspliden-14FC",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "08969a03-56f2-4ed8-86eb-e2c82c6f40d3",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795172511000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1795161661287
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1795117929936
+    }
+   ],
+   "knownNeighborCount": 1,
+   "neighborIds": [
+    "fc5c9659-ba20-4f46-9c7c-ca26e598a88a"
+   ],
+   "lastSeen": 1795172511000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8"
+  },
+  {
+   "id": "60a6140c-9059-4f85-b8ea-7382c48ad5e9",
+   "publicKey": "b111ce534085aadccdba4ddb8ab7dbb46def383f84d4fee895d974b8c2f72281",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Ljungmo-B111",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "4bd186d2-7708-4873-a810-6ae11d949bda",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795150243000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794879726651
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "23c071da-6e04-4731-9e14-9148d5b1f743",
+    "769c4bed-d662-48ca-bead-16c447581eef",
+    "032e55fd-6309-459a-860d-8dbdd56080a0",
+    "59f7aeab-1ebf-4eee-89e9-9a5962861cf2"
+   ],
+   "lastSeen": 1795150243000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.4333,
+   "lng": 14.8397
+  },
+  {
+   "id": "cbe6bbbe-c1c3-413f-b2e7-ecbcbcf15dba",
+   "publicKey": "e7149d080941eebe12bae375ef2bde1d85edc207e3d091fff70425346e4a2857",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Mossvik-E714",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795112969000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794946386714
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794338889328
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "05452c73-f5fa-44df-bc13-f05f7e8164e1",
+    "003ea9c8-6cf7-42e9-9470-2a974a03e471",
+    "8466e476-b37f-4e5f-90ca-cd32c30f86ec",
+    "5119f6a0-5a25-4ba5-a0c6-7bccfd42901a"
+   ],
+   "lastSeen": 1795112969000,
+   "stale": true,
+   "possiblyForeign": false
+  },
+  {
+   "id": "fce44ab8-a99a-4060-bddb-9b6ec81da7fd",
+   "publicKey": "0a0c626de5d25d2f6d2a0e4a580ad0a330af0d6f3117fa3e3c75e75608a5a554",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Enbacken-0A0C",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795076245000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794772993981
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1794468993686
+    }
+   ],
+   "knownNeighborCount": 5,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "8474a933-e460-4337-9126-be205fbe81fa",
+    "6b83b4d3-8d58-4c37-9c9f-d1cbb757a3d3",
+    "63cab1d0-2475-4e9d-a294-f91fa7d6d564",
+    "2b106981-f35b-480c-b1a0-3963ff14bd87"
+   ],
+   "lastSeen": 1795076245000,
+   "stale": true,
+   "possiblyForeign": false
+  },
+  {
+   "id": "023926c3-d2f9-41a1-b80f-ee4889300879",
+   "publicKey": "2e1829c5c609512a50ab2b237e925b5ad18278a0888e82ae4d116e0ce77704ab",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Aspliden-2E18",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795051768000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794731783675
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794209081932
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "8bb0fe61-5ec0-441c-a4a0-534979aa4657",
+    "8474a933-e460-4337-9126-be205fbe81fa",
+    "144bf702-1b06-495e-98cb-9c2d9504d2bc"
+   ],
+   "lastSeen": 1795051768000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.468,
+   "lng": 14.4189
+  },
+  {
+   "id": "d56a5c6e-3706-44ff-8e3d-006acdd598c8",
+   "publicKey": "57f5c9d91e14d8c3bae50eb2c16ef9178491b351ab912f066a77b119f5db87fb",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-57F5",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795046038000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1794886213954
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794802172786
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "8c562574-429c-4406-8cdf-eef0c4e7efa7",
+    "f93f687d-7012-4a11-a5e6-d904333764dc"
+   ],
+   "lastSeen": 1795046038000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.1657,
+   "lng": 14.5942
+  },
+  {
+   "id": "032e55fd-6309-459a-860d-8dbdd56080a0",
+   "publicKey": "39cdc443cf3ac9df5420635cb7e73dc4c265f0460dc371e2de28293cef846acf",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Ljungmo-39CD",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795042983000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794795710820
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794395631214
+    }
+   ],
+   "knownNeighborCount": 1,
+   "neighborIds": [
+    "60a6140c-9059-4f85-b8ea-7382c48ad5e9"
+   ],
+   "lastSeen": 1795042983000,
+   "stale": true,
+   "possiblyForeign": false
+  },
+  {
+   "id": "ad8cada9-a50c-4f6e-9194-7277f4d7f079",
+   "publicKey": "598dff46afd888415ce224179330379a4f8dce7f5202b0a2774936bd19c6e72e",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Brunnsäter-598D",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "25e2e8d1-f0f9-4d4c-8901-04d86193f9f3",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795019029000
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "5119f6a0-5a25-4ba5-a0c6-7bccfd42901a",
+    "8466e476-b37f-4e5f-90ca-cd32c30f86ec"
+   ],
+   "lastSeen": 1795019029000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.3615,
+   "lng": 14.4294
+  },
+  {
+   "id": "a5c5a1da-7de2-47c3-8257-fda70d4729ff",
+   "publicKey": "a0baee3fa71973dd4c4b1be625ae37e108c6a62103452c4fb045723e7aeb49c2",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Tallåsen-A0BA",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795013632000
+    }
+   ],
+   "knownNeighborCount": 5,
+   "neighborIds": [
+    "45724b2f-6c46-4cfc-a625-f3c22da58e15",
+    "59f7aeab-1ebf-4eee-89e9-9a5962861cf2",
+    "9054cea1-818a-419f-8e21-d68c220563a3",
+    "d419b53f-48ed-4db2-82ed-5bc68620ff1c",
+    "6aa86a25-a5d3-49bd-a338-e7c0136f0155"
+   ],
+   "lastSeen": 1795013632000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.127,
+   "lng": 14.9642
+  },
+  {
+   "id": "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+   "publicKey": "3cf80a50062799674da44e14a175ac26362d15afd2587f6db40d82affaa88a40",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Provnäs-1",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "bb8bfb1f-c474-4f46-8558-e3dd439a42a3",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1795005254000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1794637787238
+    }
+   ],
+   "knownNeighborCount": 26,
+   "neighborIds": [
+    "90b46f00-c0a7-42cc-bafe-b6f1d81ff88e",
+    "8bb0fe61-5ec0-441c-a4a0-534979aa4657",
+    "958db981-1005-43c3-9ff1-23ce15f0c27b",
+    "120fbb23-1d6e-4dc4-9099-638a4bc65022",
+    "003ea9c8-6cf7-42e9-9470-2a974a03e471",
+    "457a80d5-fa49-49e9-bb7e-3002940276e0",
+    "e4211683-3693-4e7f-8b90-af76124704ce",
+    "63cab1d0-2475-4e9d-a294-f91fa7d6d564",
+    "e6f5c634-dfcb-4ada-82e0-a76fdc4f61da",
+    "83ae5e51-79e4-4303-a716-4d040f69baec",
+    "8c562574-429c-4406-8cdf-eef0c4e7efa7",
+    "5c9c075f-9cf8-4631-a732-ead3b285c89b",
+    "6e015fbd-3310-4d48-a1ad-e5f65da50cc5",
+    "1d44c346-62b4-4787-87de-8779cdf03112",
+    "f93f687d-7012-4a11-a5e6-d904333764dc",
+    "9b246ef3-3d0a-43f8-af4c-896631d7c489",
+    "fc5c9659-ba20-4f46-9c7c-ca26e598a88a",
+    "144bf702-1b06-495e-98cb-9c2d9504d2bc",
+    "ea15e580-40d1-4ce4-b923-9b44b561f5ed",
+    "5cda7937-84c4-4b8d-94b2-48a86804fc5c",
+    "802518c1-ac15-4f22-ab81-e9cac98f0a0d",
+    "fe5b7413-9427-4806-9a8b-a0a7e9c923ba",
+    "3b6f9981-5e97-4e14-9a4e-441ee0b1d1d9",
+    "6b83b4d3-8d58-4c37-9c9f-d1cbb757a3d3",
+    "05452c73-f5fa-44df-bc13-f05f7e8164e1",
+    "fce44ab8-a99a-4060-bddb-9b6ec81da7fd"
+   ],
+   "lastSeen": 1795005254000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.2265,
+   "lng": 14.7183
+  },
+  {
+   "id": "e417ee89-4a6e-4482-995b-0c4e7c3c4d66",
+   "publicKey": "bf1f1dfdf779d48e5e987edfdf548b3df019fb57cfc6e64c43a953a1de6c5f60",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Rönnås-BF1F",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "7acae80e-0f79-4d46-99b6-946797f2bdd6",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794945541000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794809256205
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "51030302-3a64-4821-8a4e-cc729b89eb44",
+    "769c4bed-d662-48ca-bead-16c447581eef",
+    "1d44c346-62b4-4787-87de-8779cdf03112"
+   ],
+   "lastSeen": 1794945541000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8"
+  },
+  {
+   "id": "06f4fd22-d13c-4b84-a8aa-a4db373854c9",
+   "publicKey": "7049ed1880578a1b12381cbb405ad2981070b3cd5ba2c97db8174073dae613e4",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Åkervik-7049",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794924891000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794499102815
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "bc92f64e-38f6-46e9-9b25-e6e8df2eb02f",
+    "8474a933-e460-4337-9126-be205fbe81fa",
+    "ea3bc742-ca09-4fc3-97dc-470443348158",
+    "59f7aeab-1ebf-4eee-89e9-9a5962861cf2"
+   ],
+   "lastSeen": 1794924891000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.2724,
+   "lng": 14.4518
+  },
+  {
+   "id": "f93f687d-7012-4a11-a5e6-d904333764dc",
+   "publicKey": "7c228ed61fa6cfe973ed88ca65b390116905475ffdd374b5f31b9b765b449333",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Aspliden-7C22",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794890919000
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "a10b3292-40a0-4764-93c5-c71613f4cd2c",
+    "d56a5c6e-3706-44ff-8e3d-006acdd598c8"
+   ],
+   "lastSeen": 1794890919000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.44,
+   "lng": 14.3228
+  },
+  {
+   "id": "ddcef518-66a7-4d9b-a064-7975c974d8af",
+   "publicKey": "54c5f654bff10312c672523933a442957d9b9a221a38c0b2b28b077619693b0d",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Björkhult-54C5",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794828920000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1794590521057
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794135711448
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "e6f5c634-dfcb-4ada-82e0-a76fdc4f61da",
+    "c1bbd771-824d-4ded-b39c-b5122546f58f",
+    "59f7aeab-1ebf-4eee-89e9-9a5962861cf2"
+   ],
+   "lastSeen": 1794828920000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.2954,
+   "lng": 14.3938
+  },
+  {
+   "id": "ea15e580-40d1-4ce4-b923-9b44b561f5ed",
+   "publicKey": "b30fffb50d037e1f1ada4abce3e6e0f4c83cff42c1d9c9d1ac4fafc0c8ebf2fb",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Lindnäs-B30F",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794827744000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794490750927
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794220681366
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "00d0d4f5-5ad7-48d2-a0d6-472e3d808c57",
+    "6aa86a25-a5d3-49bd-a338-e7c0136f0155",
+    "5c9c075f-9cf8-4631-a732-ead3b285c89b"
+   ],
+   "lastSeen": 1794827744000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.0334,
+   "lng": 14.67
+  },
+  {
+   "id": "1d44c346-62b4-4787-87de-8779cdf03112",
+   "publicKey": "751b6ef900ad9436512101815bdca362f0642218d6d54260cda918d32189e7d6",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Klippheden-751B",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794812608000
+    }
+   ],
+   "knownNeighborCount": 8,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "58f8b27c-2163-4f6e-b977-5d90652af41f",
+    "6b83b4d3-8d58-4c37-9c9f-d1cbb757a3d3",
+    "17e713f6-965f-48ea-82ae-c0f3c35adce3",
+    "59f7aeab-1ebf-4eee-89e9-9a5962861cf2",
+    "144bf702-1b06-495e-98cb-9c2d9504d2bc",
+    "05452c73-f5fa-44df-bc13-f05f7e8164e1",
+    "e417ee89-4a6e-4482-995b-0c4e7c3c4d66"
+   ],
+   "lastSeen": 1794812608000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.0687,
+   "lng": 14.9103
+  },
+  {
+   "id": "958db981-1005-43c3-9ff1-23ce15f0c27b",
+   "publicKey": "6752d22b3099d88b239d663d63877de03c2244731a16729a7cb73a116bbb5a60",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Sjöbacka-6752",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "c87afbcb-f80a-4d73-89a4-fb9ebad9c7a6",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794810475000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794380882144
+    }
+   ],
+   "knownNeighborCount": 5,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "b95566eb-0e28-40cd-bc81-73cd2ebc48ca",
+    "144bf702-1b06-495e-98cb-9c2d9504d2bc",
+    "3b6f9981-5e97-4e14-9a4e-441ee0b1d1d9",
+    "4ecdc2a9-8301-4bc2-8966-cc0a2ca8c205"
+   ],
+   "lastSeen": 1794810475000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.4664,
+   "lng": 14.8347
+  },
+  {
+   "id": "d419b53f-48ed-4db2-82ed-5bc68620ff1c",
+   "publicKey": "7392aa8791e3d71d28ffe2f0e59357452a5aa2dbdede3b9fd7ea2f79134e7c6b",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-7392",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "0fa9052e-0e22-4848-a0b6-b5208867d1d7",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794797504000
+    },
+    {
+     "iata": "ORB",
+     "lastHeard": 1794629432997
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794421337722
+    }
+   ],
+   "knownNeighborCount": 6,
+   "neighborIds": [
+    "c787f2d6-2262-4ffc-86a4-e273443d86df",
+    "fb653174-2e43-453e-91a8-d027d4170ecb",
+    "bc92f64e-38f6-46e9-9b25-e6e8df2eb02f",
+    "c1bbd771-824d-4ded-b39c-b5122546f58f",
+    "a5c5a1da-7de2-47c3-8257-fda70d4729ff",
+    "a5e0bc68-44e6-4de8-bf52-1e6ae5622d04"
+   ],
+   "lastSeen": 1794797504000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.3265,
+   "lng": 14.9404
+  },
+  {
+   "id": "f70f750a-904f-4ebe-84d4-85d4b5d98452",
+   "publicKey": "cadef1df6cc4422288cf1251663184afe9f27ed278b18e4ed7c4058da88429b7",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Björkhult-CADE",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794778277000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794423571152
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794018479242
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "bcc29e13-5d51-4b67-b572-5ce9cbf5218f",
+    "05452c73-f5fa-44df-bc13-f05f7e8164e1"
+   ],
+   "lastSeen": 1794778277000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.3966,
+   "lng": 14.5621
+  },
+  {
+   "id": "8a0c8b2c-b519-40a1-95ff-f2f4393fbff7",
+   "publicKey": "d90bd53d0c43433711f8ef5df21b2f02215eb16a18b652bbab3411c611533445",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-D90B",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "7bfb7ab3-83dc-4db1-8eec-f8a1442ebed2",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794754358000
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "fb653174-2e43-453e-91a8-d027d4170ecb",
+    "51030302-3a64-4821-8a4e-cc729b89eb44"
+   ],
+   "lastSeen": 1794754358000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.32,
+   "lng": 14.5884
+  },
+  {
+   "id": "bbb44c0e-76dc-447d-8d4d-109ad818353b",
+   "publicKey": "6e95271cea21100211cc1b25b972e86e505c268d7a210abb8708704bf303b984",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Tallåsen-6E95",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "53046b1f-83bc-4911-9edf-b4f1de76a3d2",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794746383000
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "802518c1-ac15-4f22-ab81-e9cac98f0a0d",
+    "fc5c9659-ba20-4f46-9c7c-ca26e598a88a"
+   ],
+   "lastSeen": 1794746383000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.1657,
+   "lng": 15.0883
+  },
+  {
+   "id": "171dac71-743b-4d93-a20f-78d395fdef78",
+   "publicKey": "f26da3126053d21ec2417ef338d807ca3824ff685c71987a96439d15bde53e50",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Tallåsen-F26D",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794668747000
+    }
+   ],
+   "knownNeighborCount": 0,
+   "neighborIds": [],
+   "lastSeen": 1794668747000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.2486,
+   "lng": 14.6301
+  },
+  {
+   "id": "954584e0-6162-4b22-9a3c-0b658c4a21a3",
+   "publicKey": "d4b36c3a65c321edfbd5dce43e52ee8be4fec599e31fe32749632ee068c20872",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Enbacken-D4B3",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794665202000
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "081e62a1-f679-4365-999c-7786f80b7f2e",
+    "a10b3292-40a0-4764-93c5-c71613f4cd2c",
+    "661b3c49-841e-4230-b5cd-9f2b3a186a63",
+    "63cab1d0-2475-4e9d-a294-f91fa7d6d564"
+   ],
+   "lastSeen": 1794665202000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.2114,
+   "lng": 14.4253
+  },
+  {
+   "id": "e6f5c634-dfcb-4ada-82e0-a76fdc4f61da",
+   "publicKey": "92609b85efd0abb396adf8e5abbd6bcdc16f475c2147dfc2e1f6dfa0b51bd7e1",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Stenhult-9260",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794649936000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794589958190
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "ddcef518-66a7-4d9b-a064-7975c974d8af",
+    "fc5c9659-ba20-4f46-9c7c-ca26e598a88a"
+   ],
+   "lastSeen": 1794649936000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.3715,
+   "lng": 14.577
+  },
+  {
+   "id": "17e713f6-965f-48ea-82ae-c0f3c35adce3",
+   "publicKey": "5a56d8ea2e8339db72615fe826b38acc91c0ff109a5e320653fc6291a3b00719",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Åkervik-5A56",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794634390000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794293276040
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794334340552
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "90b46f00-c0a7-42cc-bafe-b6f1d81ff88e",
+    "1d44c346-62b4-4787-87de-8779cdf03112",
+    "003ea9c8-6cf7-42e9-9470-2a974a03e471"
+   ],
+   "lastSeen": 1794634390000,
+   "stale": true,
+   "possiblyForeign": false
+  },
+  {
+   "id": "8c562574-429c-4406-8cdf-eef0c4e7efa7",
+   "publicKey": "4d7f85ef4bb997f316b485cb04687fcc02eaf58bd32c2aaa2a925f8eaed75bd2",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-4D7F",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794610504000
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794365506848
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "62971ee4-e9f5-4955-b6bb-fc66c8bbddb6",
+    "d56a5c6e-3706-44ff-8e3d-006acdd598c8"
+   ],
+   "lastSeen": 1794610504000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.0847,
+   "lng": 14.8795
+  },
+  {
+   "id": "6e015fbd-3310-4d48-a1ad-e5f65da50cc5",
+   "publicKey": "b40ac18d91c58ee48b2b67b9261d7efa057699b0304558374e94a44d31dd7f64",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Hasselmo-B40A",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794580077000
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "3b6f9981-5e97-4e14-9a4e-441ee0b1d1d9",
+    "83ae5e51-79e4-4303-a716-4d040f69baec",
+    "878b108c-781f-4e1e-b690-3a9f93a12af8"
+   ],
+   "lastSeen": 1794580077000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.3666,
+   "lng": 15.0015
+  },
+  {
+   "id": "605c84d0-9b06-483d-a085-a59d420e1892",
+   "publicKey": "2528aa92fc16fd3ae51a72838957c516f6b82f4704bc1069d75716badaf002c6",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Vassudden-2528",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "d0fa39be-5df3-4f95-9125-e4f9ee8bea94",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794564363000
+    },
+    {
+     "iata": "LPI",
+     "lastHeard": 1794555037839
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1794348727894
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "bc92f64e-38f6-46e9-9b25-e6e8df2eb02f",
+    "c787f2d6-2262-4ffc-86a4-e273443d86df"
+   ],
+   "lastSeen": 1794564363000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.2507,
+   "lng": 14.564
+  },
+  {
+   "id": "59f7aeab-1ebf-4eee-89e9-9a5962861cf2",
+   "publicKey": "e29e9228cb1b92d7dd5461db796c81755dcae06280e9299644abbf8a191aa2a4",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Björkhult-E29E",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "0ecd8594-d529-4642-a8b7-3a22645e9a64",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794466588000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794332866211
+    }
+   ],
+   "knownNeighborCount": 6,
+   "neighborIds": [
+    "a5c5a1da-7de2-47c3-8257-fda70d4729ff",
+    "06f4fd22-d13c-4b84-a8aa-a4db373854c9",
+    "1d44c346-62b4-4787-87de-8779cdf03112",
+    "dba3025c-eeb3-4fda-9423-767110475a66",
+    "60a6140c-9059-4f85-b8ea-7382c48ad5e9",
+    "ddcef518-66a7-4d9b-a064-7975c974d8af"
+   ],
+   "lastSeen": 1794466588000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.0988,
+   "lng": 14.5816
+  },
+  {
+   "id": "4ecdc2a9-8301-4bc2-8966-cc0a2ca8c205",
+   "publicKey": "e689abd7f81d62ab238ca0c6b4429aad05c67ab63c63fe7bb0d22f74f07fa687",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Vassudden-E689",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "de7cf688-4791-44de-9f68-76c61cb4af27",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794463400000
+    },
+    {
+     "iata": "KSD",
+     "lastHeard": 1794312011935
+    }
+   ],
+   "knownNeighborCount": 2,
+   "neighborIds": [
+    "5119f6a0-5a25-4ba5-a0c6-7bccfd42901a",
+    "958db981-1005-43c3-9ff1-23ce15f0c27b"
+   ],
+   "lastSeen": 1794463400000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.1992,
+   "lng": 14.9918
+  },
+  {
+   "id": "63cab1d0-2475-4e9d-a294-f91fa7d6d564",
+   "publicKey": "8ddaa5ae2b7b7fca4a4a558397014c49d28721f6d676394b854ff468892818b6",
+   "nodeType": 1,
+   "nodeTypeName": "companion",
+   "name": "SE-JKP-Mossvik-8DDA",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794460156000
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "23c071da-6e04-4731-9e14-9148d5b1f743",
+    "fce44ab8-a99a-4060-bddb-9b6ec81da7fd",
+    "954584e0-6162-4b22-9a3c-0b658c4a21a3"
+   ],
+   "lastSeen": 1794460156000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.1684,
+   "lng": 14.7729
+  },
+  {
+   "id": "bc92f64e-38f6-46e9-9b25-e6e8df2eb02f",
+   "publicKey": "74b82d68cdfea78c88784a80c6fb2c42ec063d9763d9d3761df0cb800ecc5fa0",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Enbacken-74B8",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "c13dbf20-35f9-45fe-aa9d-65c437d878f2",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794434472000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794072404637
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "06f4fd22-d13c-4b84-a8aa-a4db373854c9",
+    "d419b53f-48ed-4db2-82ed-5bc68620ff1c",
+    "120fbb23-1d6e-4dc4-9099-638a4bc65022",
+    "605c84d0-9b06-483d-a085-a59d420e1892"
+   ],
+   "lastSeen": 1794434472000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.4387,
+   "lng": 15.0123
+  },
+  {
+   "id": "8bb0fe61-5ec0-441c-a4a0-534979aa4657",
+   "publicKey": "752482d854e514c8b9898b232dc74d8c9b6dea52bf0b9b10e40fa640af8ef97c",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Klippheden-7524",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794406169000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794385806463
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "501fc8e4-56a2-4d7e-a77b-96227e2919da",
+    "023926c3-d2f9-41a1-b80f-ee4889300879",
+    "00d0d4f5-5ad7-48d2-a0d6-472e3d808c57",
+    "120fbb23-1d6e-4dc4-9099-638a4bc65022"
+   ],
+   "lastSeen": 1794406169000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.3522,
+   "lng": 14.8867
+  },
+  {
+   "id": "8bca72de-273c-4207-9249-722a1bea7c70",
+   "publicKey": "052df6254f23eb4feab7f070a9beecf5e587c4edd7f0166dfa1aa93a37051b5a",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Myrtorp-052D",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "5b839e8e-964f-4487-a569-938e2875c4a4",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794392948000
+    }
+   ],
+   "knownNeighborCount": 0,
+   "neighborIds": [],
+   "lastSeen": 1794392948000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8",
+   "lat": 58.0272,
+   "lng": 14.504
+  },
+  {
+   "id": "00d0d4f5-5ad7-48d2-a0d6-472e3d808c57",
+   "publicKey": "1e5bb0243f3a77b3076215c4be634b384ec5a41a6dd2ecfc0737054d02465d4b",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Stenhult-1E5B",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "38f03d4f-68a8-4cf6-b30c-6e83ba2011bb",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794380623000
+    }
+   ],
+   "knownNeighborCount": 4,
+   "neighborIds": [
+    "802518c1-ac15-4f22-ab81-e9cac98f0a0d",
+    "8bb0fe61-5ec0-441c-a4a0-534979aa4657",
+    "ea15e580-40d1-4ce4-b923-9b44b561f5ed",
+    "90b46f00-c0a7-42cc-bafe-b6f1d81ff88e"
+   ],
+   "lastSeen": 1794380623000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8"
+  },
+  {
+   "id": "5119f6a0-5a25-4ba5-a0c6-7bccfd42901a",
+   "publicKey": "a2064690a4f956ca5438b9fe155e2d3a29fd1d60e589ad9625765103e6226ef3",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Tallåsen-A206",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794378546000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1794004716335
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "ad8cada9-a50c-4f6e-9194-7277f4d7f079",
+    "4ecdc2a9-8301-4bc2-8966-cc0a2ca8c205",
+    "cbe6bbbe-c1c3-413f-b2e7-ecbcbcf15dba"
+   ],
+   "lastSeen": 1794378546000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.3923,
+   "lng": 14.6559
+  },
+  {
+   "id": "2b106981-f35b-480c-b1a0-3963ff14bd87",
+   "publicKey": "d6fb061eb7c0a55d8755e91776422b946e69e9c290fef8218e23a0f48193f65f",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Ekdungen-D6FB",
+   "isObserver": false,
+   "isPoller": false,
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794357342000
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "5cda7937-84c4-4b8d-94b2-48a86804fc5c",
+    "1e937077-85c9-4773-8978-c1c306e17b8c",
+    "fce44ab8-a99a-4060-bddb-9b6ec81da7fd"
+   ],
+   "lastSeen": 1794357342000,
+   "stale": true,
+   "possiblyForeign": false,
+   "lat": 58.0232,
+   "lng": 14.5716
+  },
+  {
+   "id": "6aa86a25-a5d3-49bd-a338-e7c0136f0155",
+   "publicKey": "1d11dffdb8c2e310b74b8a634b02d00e90762d47428c1c607889d34019233881",
+   "nodeType": 2,
+   "nodeTypeName": "repeater",
+   "name": "SE-JKP-Aspliden-1D11",
+   "isObserver": true,
+   "isPoller": false,
+   "observerId": "ee90d5ff-e1d7-4774-b50c-523858cd87f1",
+   "iatas": [
+    {
+     "iata": "JKG",
+     "lastHeard": 1794291935000
+    },
+    {
+     "iata": "VXO",
+     "lastHeard": 1793880464245
+    },
+    {
+     "iata": "GOT",
+     "lastHeard": 1793556950888
+    }
+   ],
+   "knownNeighborCount": 3,
+   "neighborIds": [
+    "5c9c075f-9cf8-4631-a732-ead3b285c89b",
+    "ea15e580-40d1-4ce4-b923-9b44b561f5ed",
+    "a5c5a1da-7de2-47c3-8257-fda70d4729ff"
+   ],
+   "lastSeen": 1794291935000,
+   "stale": true,
+   "possiblyForeign": false,
+   "radio": "869.618,62.5,8"
+  }
+ ],
+ "hasMore": false,
+ "sort": "lastSeen",
+ "order": "desc"
+}

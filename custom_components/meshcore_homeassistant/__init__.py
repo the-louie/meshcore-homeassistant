@@ -14,11 +14,15 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
 from .const import CONF_OLD_KEYS, CONF_SEED, DOMAIN
+from .beacon_map import REFRESH, beacon_cache, regions_for
 from .control import Commander
 from .hub import LouHub, login_seed
+from .map_card import async_register_card, async_register_websocket
 from .rekey import sweep_backups
 from .services import async_setup_services
 
@@ -31,6 +35,9 @@ type LouConfigEntry = ConfigEntry[LouHub]
 
 async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
     async_setup_services(hass)
+    async_register_websocket(hass)
+    integration = await async_get_integration(hass, DOMAIN)
+    await async_register_card(hass, str(integration.version or "0"))
     return True
 
 
@@ -56,6 +63,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await hub.async_start()
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+
+    async def _refresh_map(_now=None) -> None:
+        """Beacon's positions for the map card, every 15 minutes (once per region, shared)."""
+        await beacon_cache(hass).refresh(regions_for([hub]))
+
+    entry.async_on_unload(async_track_time_interval(hass, _refresh_map, REFRESH, name=f"{DOMAIN} map"))
     return True
 
 

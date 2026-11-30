@@ -23,10 +23,12 @@ from homeassistant.helpers.selector import (
 )
 
 from . import battery
+from .beacon_map import parse_regions
 from .const import (
     BROKER_HOST,
     CONF_CHEMISTRY,
     CONF_KEY_FILE,
+    CONF_MAP_REGIONS,
     CONF_NODE,
     CONF_PASSPHRASE,
     CONF_PUBLIC_KEY,
@@ -92,11 +94,25 @@ class LouConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class LouOptionsFlow(OptionsFlow):
-    """Pick a node, then its battery chemistry."""
+    """A node's battery chemistry, or the map card's extra regions."""
 
     _node: str
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="init", menu_options=["battery", "map"])
+
+    async def async_step_map(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """IATA codes the map card fetches besides those the nodes name (W-70)."""
+        if user_input is not None:
+            regions = parse_regions(user_input.get(CONF_MAP_REGIONS) or "")
+            return self.async_create_entry(data={**self.config_entry.options, CONF_MAP_REGIONS: ", ".join(regions)})
+        current = self.config_entry.options.get(CONF_MAP_REGIONS) or ""
+        return self.async_show_form(
+            step_id="map",
+            data_schema=vol.Schema({vol.Optional(CONF_MAP_REGIONS, default=current): str}),
+        )
+
+    async def async_step_battery(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         hub = getattr(self.config_entry, "runtime_data", None)
         nodes = dict(sorted(((k, n.name or n.short) for k, n in (hub.nodes if hub else {}).items()), key=lambda kv: kv[1].lower()))
         if not nodes:
@@ -106,7 +122,7 @@ class LouOptionsFlow(OptionsFlow):
             return await self.async_step_chemistry()
         options = [SelectOptionDict(value=k, label=f"{name} ({k[: keys.NODE_HEX_LEN]})") for k, name in nodes.items()]
         return self.async_show_form(
-            step_id="init",
+            step_id="battery",
             data_schema=vol.Schema(
                 {vol.Required(CONF_NODE): SelectSelector(SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN))}
             ),

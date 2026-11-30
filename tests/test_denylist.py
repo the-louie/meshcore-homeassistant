@@ -20,7 +20,7 @@ def travels(command):
 def test_the_spec_files_are_the_specs_unchanged():
     lines = (SPEC / "MANIFEST.sha256").read_text().splitlines()
     pinned = dict(reversed(line.split()) for line in lines if line.strip())
-    assert set(pinned) == {"denylist.json", "commands.json", "results.json"}
+    assert set(pinned) == {"denylist.json", "commands.json", "results.json", "areas.json"}
     for name, digest in pinned.items():
         assert hashlib.sha256((SPEC / name).read_bytes()).hexdigest() == digest, name
     assert {p.name for p in SPEC.iterdir() if p.is_file()} == set(pinned) | {"MANIFEST.sha256", "SOURCE"}
