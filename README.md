@@ -117,16 +117,17 @@ must open under the new key, then the node's next alive message under the new ke
 first node does not move, nothing more is tried and nothing changes. A node that takes the
 offer but never hears the new key stays on its old key, and the offer lapses after 60 minutes.
 
-Afterwards Home Assistant uses the new key. It keeps the old key only for the nodes still on it
-(nodes without Wi-Fi, which this version cannot reach, and nodes that failed), and drops it on
-its own once none is. The response lists each node as moved, not reachable, failed (with the
+Afterwards Home Assistant uses the new key. It keeps the old key for the nodes still on it
+(nodes without Wi-Fi, which this version cannot reach, nodes that failed, and nodes not seen
+yet) for 30 days, and after that drops it only if no node has been seen on it. The response lists each node as moved, not reachable, failed (with the
 reason) or not tried.
 
 The new key is offered as an mccontrol key backup file, sealed with the passphrase you gave,
 through a download link in a notification. The file sits under `/config/www` with a random name
 and is deleted after 24 hours. **Import it into mccontrol (`mccontrol key import FILE`, or the
-web app's Key page): mccontrol cannot command the nodes that moved until it has it.** Nodes
-that Home Assistant has not seen when the action runs are not moved, and keep the old key.
+web app's Key page): mccontrol cannot command the nodes that moved until it has it.** A node
+Home Assistant has not seen when the action runs is not moved; it stays on the old key, which
+still opens its messages when they come.
 
 ## Your key in Home Assistant
 

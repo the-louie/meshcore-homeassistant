@@ -15,6 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -116,12 +117,15 @@ class LouHub:
         # key being offered while replace_key runs. Read in the MQTT thread: replaced whole.
         self.openers: dict[str, mcc3.Opener] = {self.opener.public_key: self.opener}
         self.old_nodes: dict[str, set[str]] = {}
+        self.kept_until: dict[str, float] = {}  # a replaced key stays at least this long (unix secs)
         for public, kept in (old_keys or {}).items():
             opener = mcc3.Opener(kept["seed"])
             if opener.public_key != public or public == self.opener.public_key:
                 continue
             self.openers = {**self.openers, public: opener}
             self.old_nodes[public] = set(kept.get("nodes") or ())
+            self.kept_until[public] = float(kept.get("kept_until") or 0)
+        self._drop_unused_keys()
         self.on_old_keys_changed: Callable[[], None] | None = None
         self._waiters: dict[tuple[str, str], asyncio.Event] = {}
         self.relay_mode: dict[str, str] = {}  # per node: own or any, when a command told it
@@ -255,7 +259,8 @@ class LouHub:
     def old_keys(self) -> dict[str, dict[str, Any]]:
         """The replaced keys still kept, for the config entry."""
         return {
-            public: {"seed": self.openers[public].seed, "nodes": sorted(nodes)}
+            public: {"seed": self.openers[public].seed, "nodes": sorted(nodes),
+                     "kept_until": int(self.kept_until.get(public, 0))}
             for public, nodes in self.old_nodes.items()
             if public in self.openers
         }
@@ -271,10 +276,22 @@ class LouHub:
     def drop_waiter(self, key: str, owner: str) -> None:
         self._waiters.pop((key, owner), None)
 
+    def _drop_unused_keys(self, now: float | None = None) -> bool:
+        """Drop a replaced key no node is on, once the 30 days after its replacement are over:
+        a node seen on it in that time is on its list and keeps it."""
+        now = time.time() if now is None else now
+        dropped = [p for p, nodes in self.old_nodes.items() if not nodes and now >= self.kept_until.get(p, 0)]
+        for public in dropped:
+            del self.old_nodes[public]
+            self.kept_until.pop(public, None)
+            self.openers = {k: v for k, v in self.openers.items() if k != public}
+            _LOGGER.info("no node uses the replaced key %s any more; it is dropped", public[: keys.NODE_HEX_LEN])
+        return bool(dropped)
+
     @callback
     def _track_owner(self, node: NodeState) -> None:
         """Keep each replaced key's list of nodes: a node seen on another key leaves it, a node
-        seen on it joins it, and a key no node uses any more is dropped."""
+        seen on it joins it, and a key no node uses is dropped once its 30 days are over."""
         changed = False
         for public, nodes in list(self.old_nodes.items()):
             if node.owner == public and node.key not in nodes:
@@ -283,10 +300,7 @@ class LouHub:
             elif node.owner != public and node.key in nodes and node.owner in (self.opener.public_key, *self.old_nodes):
                 nodes.discard(node.key)
                 changed = True
-            if not nodes:
-                del self.old_nodes[public]
-                self.openers = {k: v for k, v in self.openers.items() if k != public}
-                _LOGGER.info("no node uses the replaced key %s any more; it is dropped", public[: keys.NODE_HEX_LEN])
+        changed = self._drop_unused_keys() or changed
         if changed and self.on_old_keys_changed is not None:
             self.on_old_keys_changed()
 

@@ -10,9 +10,10 @@ made autonomous:
    keys. A node that answers the rekey but not the confirm stays on its key (the offer lapses
    in 60 minutes). If the first node does not move, nothing more is tried.
 3. Each moved node is verified by its next alive message opening under the new key.
-4. Once at least one node moved, the new key becomes the entry's key. A replaced key is kept
-   only for the nodes still on it (nodes without Wi-Fi, which have no relay in this beta;
-   nodes that failed or did not answer), and dropped once none uses it.
+4. Once at least one node moved, the new key becomes the entry's key. The replaced key is
+   kept for the nodes still on it (nodes without Wi-Fi, which have no relay in this beta;
+   nodes that failed or did not answer; nodes not seen yet) for 30 days at least, and after
+   that dropped only when no node has been seen on it.
 5. The new key is handed to the owner as an mccontrol key backup file, sealed with the
    passphrase given to the action, at a random URL under /local that is deleted after 24 hours.
 """
@@ -47,6 +48,7 @@ ALIVE_WAIT_SECS = 75.0  # a new alive follows the takeover within 5 to 60 s (sec
 BACKUP_DIR = "www"
 BACKUP_PREFIX = "meshcore-key-"
 BACKUP_LIFETIME_SECS = 24 * 3600
+KEEP_SECS = 30 * 24 * 3600  # the replaced key stays this long even with no node seen on it
 
 MOVED = "moved"
 NOT_REACHABLE = "not_reachable"
@@ -148,34 +150,47 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         url = await hass.async_add_executor_job(_write_backup, hass, backup)
         _schedule_delete(hass, Path(hass.config.path(BACKUP_DIR, url.rsplit("/", 1)[1])))
         public = opener.public_key
-        old_keys = _kept_keys(hub, public, moved)
+        now = time.time()
+        old_keys = _kept_keys(hub, public, moved, now)
+        not_seen = {"count": _not_seen(hub, moved), "result": "stays on the old key",
+                    "old_key_kept_until": int(now + KEEP_SECS)}
         hass.config_entries.async_update_entry(
             entry,
             title=f"lou nodes of {public[: keys.NODE_HEX_LEN]}",
             unique_id=public,
             data={**entry.data, CONF_SEED: seed, CONF_PUBLIC_KEY: public, CONF_OLD_KEYS: old_keys},
         )
-        response.update(public_key=public, backup_url=url)
-        _notify(hass, entry, outcomes, public, url)
+        response.update(public_key=public, backup_url=url, not_seen=not_seen)
+        _notify(hass, entry, outcomes, public, url, not_seen)
         hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
         return response
     finally:
         hub.rekeying = False
 
 
-def _kept_keys(hub, new_public: str, moved: set[str]) -> dict[str, dict[str, Any]]:
-    """Every replaced key some node is still on, with those nodes: the key that was in use and
-    any kept from before. A key no node is on is not kept."""
+def _kept_keys(hub, new_public: str, moved: set[str], now: float) -> dict[str, dict[str, Any]]:
+    """Every replaced key, with the nodes still on it. The key that was in use is kept for
+    KEEP_SECS even with no node seen on it, so a node not seen yet (one without Wi-Fi whose
+    announce comes later) still opens; a key from before is kept while a node is on it or its
+    own time lasts."""
     out: dict[str, dict[str, Any]] = {}
+    previous = hub.opener.public_key
     for public, opener in hub.openers.items():
         if public == new_public:
             continue
         nodes = {n.key for n in hub.nodes.values() if n.owner == public} | hub.old_nodes.get(public, set())
         nodes -= moved
         nodes -= {n.key for n in hub.nodes.values() if n.owner and n.owner != public}
-        if nodes:
-            out[public] = {"seed": opener.seed, "nodes": sorted(nodes)}
+        until = now + KEEP_SECS if public == previous else hub.kept_until.get(public, 0)
+        if nodes or until > now:
+            out[public] = {"seed": opener.seed, "nodes": sorted(nodes), "kept_until": int(until)}
     return out
+
+
+def _not_seen(hub, moved: set[str]) -> int:
+    """Nodes a kept key lists that have sent nothing since Home Assistant started."""
+    listed = set().union(*hub.old_nodes.values()) if hub.old_nodes else set()
+    return len(listed - set(hub.nodes) - moved)
 
 
 def _write_backup(hass: HomeAssistant, backup: dict) -> str:
@@ -214,9 +229,15 @@ def sweep_backups(hass: HomeAssistant, now: float | None = None) -> None:
             continue
 
 
-def _notify(hass: HomeAssistant, entry, outcomes: list[NodeOutcome], public: str | None, url: str | None) -> None:
+def _notify(hass: HomeAssistant, entry, outcomes: list[NodeOutcome], public: str | None, url: str | None,
+            not_seen: dict | None = None) -> None:
     words = {MOVED: "moved", NOT_REACHABLE: "not reachable", FAILED: "failed", NOT_TRIED: "not tried"}
     lines = [f"- {o.name}: {words[o.result]}" + (f" ({o.reason})" if o.reason else "") for o in outcomes]
+    if not_seen is not None:
+        lines.append(
+            f"- not seen yet: stays on the old key ({not_seen['count']} known to Home Assistant, and any node it "
+            "has not seen at all). The old key is kept 30 days, and longer while a node is seen on it."
+        )
     if url is None:
         head = "No node moved, so the key is unchanged. Nothing else was changed."
     else:
