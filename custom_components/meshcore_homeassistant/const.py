@@ -11,6 +11,7 @@ CONF_KEY_FILE = "key_file"
 CONF_PASSPHRASE = "passphrase"
 CONF_CHEMISTRY = "chemistry"
 CONF_NODE = "node"
+CONF_MAP_REGIONS = "map_regions"  # IATA codes the map card fetches besides the nodes' own
 CONF_OLD_KEYS = "old_keys"  # {public key: {"seed": ..., "nodes": [node keys still on it]}}
 
 SOURCE_ALIVE = "alive"  # a node with Wi-Fi: its retained alive message on mcc/alive/<KEY>

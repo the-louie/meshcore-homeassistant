@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meshcore-map-card test</title>
+<!-- A stand-in for a Home Assistant dashboard: the theme's variables, a fake hass whose callWS
+     answers with ?data=ok|none|empty, and the card. Driven by render.mjs; no Home Assistant. -->
+<style>
+  :root { --primary-text-color: #212121; --secondary-text-color: #727272; --card-background-color: #fff;
+    --secondary-background-color: #e5e5e5; --primary-color: #03a9f4; --success-color: #43a047;
+    --warning-color: #ffa600; --error-color: #db4437; }
+  :root[data-dark] { --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c;
+    --secondary-background-color: #282828; }
+  body { margin: 0; padding: 16px; background: var(--secondary-background-color); font-family: system-ui, sans-serif; }
+  ha-card { display: block; background: var(--card-background-color); border-radius: 12px; }
+</style>
+</head>
+<body>
+<script type="module">
+  // Home Assistant's ha-card, reduced to its box.
+  customElements.define('ha-card', class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host { display: block; background: var(--card-background-color); border-radius: 12px; border: 1px solid var(--divider-color, #e0e0e0); }</style><slot></slot>';
+    }
+  });
+  const q = new URLSearchParams(location.search);
+  const dark = q.get('dark') === '1';
+  if (dark) document.documentElement.dataset.dark = '';
+  const DATA = {
+    ok: {
+      available: true, regions: ['JKG'], fetched: '2026-11-30T09:00:00+00:00',
+      mine: [
+        { key: 'A1', name: 'SE-JKP-Gisebo', state: 'ok', lat: 57.8462, lng: 14.2668, entity_id: 'sensor.gisebo_last_heard' },
+        { key: 'A2', name: 'SE-JKP-Solar', state: 'warn', lat: 57.8401, lng: 14.2512, entity_id: 'sensor.solar_last_heard' },
+        { key: 'A3', name: 'SE-JKP-Roof', state: 'alert', lat: 57.8519, lng: 14.2795, entity_id: 'sensor.roof_last_heard' },
+        { key: 'A4', name: 'SE-JKP-New', state: 'unknown', lat: 57.8433, lng: 14.2851, entity_id: 'sensor.new_last_heard' },
+        { key: 'A5', name: 'SE-JKP-Away', state: 'ok', lat: null, lng: null, entity_id: null },
+      ],
+      others: [
+        { name: 'SE-JKG-Hästskon', lat: 57.8302, lng: 14.2403 }, { name: 'SE-JKG-Tenhult', lat: 57.8611, lng: 14.3002 },
+        { name: 'SE-JKG-Söder', lat: 57.8350, lng: 14.2950 },
+      ],
+      links: [[[14.2668, 57.8462], [14.2403, 57.8302]], [[14.2668, 57.8462], [14.3002, 57.8611]], [[14.2795, 57.8519], [14.2950, 57.8350]]],
+    },
+    none: { available: false, regions: ['JKG'], fetched: null, mine: [{ key: 'A1', name: 'x', state: 'ok', lat: null, lng: null, entity_id: null }], others: [], links: [] },
+    empty: { available: true, regions: [], fetched: null, mine: [], others: [], links: [] },
+  };
+  const calls = [];
+  const hass = {
+    themes: { darkMode: dark }, locale: { language: q.get('lang') || 'en' }, language: q.get('lang') || 'en',
+    callWS: async (msg) => { calls.push(msg); return DATA[q.get('data') || 'ok']; },
+  };
+  window.__calls = calls;
+  window.__moreInfo = [];
+  document.addEventListener('hass-more-info', (e) => window.__moreInfo.push(e.detail.entityId));
+  await import('../../custom_components/meshcore_homeassistant/frontend/meshcore-map-card.js?v=test');
+  const card = document.createElement('meshcore-map-card');
+  card.setConfig({ type: 'custom:meshcore-map-card', ...(q.get('title') ? { title: q.get('title') } : {}) });
+  card.hass = hass;
+  document.body.append(card);
+  window.__card = card;
+</script>
+</body>
+</html>

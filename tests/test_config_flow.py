@@ -111,10 +111,17 @@ async def _with_nodes(hass, config_entry, mqtt_client, file_upload_ready):
     return hub
 
 
+async def _battery(hass, config_entry):
+    """Open the options and choose the battery from the menu."""
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    assert result["type"] is FlowResultType.MENU and result["menu_options"] == ["battery", "map"]
+    return await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "battery"})
+
+
 async def test_options_set_one_nodes_chemistry(hass, config_entry, mqtt_client, file_upload_ready):
     await _with_nodes(hass, config_entry, mqtt_client, file_upload_ready)
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert result["step_id"] == "init"
+    result = await _battery(hass, config_entry)
+    assert result["step_id"] == "battery"
     choices = result["data_schema"].schema["node"].config["options"]
     assert {c["value"] for c in choices} == {NODE, SOLAR}
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"node": SOLAR})
@@ -128,15 +135,27 @@ async def test_options_set_one_nodes_chemistry(hass, config_entry, mqtt_client, 
 
 async def test_options_with_no_node_found_yet(hass, config_entry, mqtt_client, file_upload_ready):
     assert await hass.config_entries.async_setup(config_entry.entry_id)
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await _battery(hass, config_entry)
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "no_nodes"
 
 
 async def test_options_reject_an_unknown_chemistry(hass, config_entry, mqtt_client, file_upload_ready):
     await _with_nodes(hass, config_entry, mqtt_client, file_upload_ready)
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await _battery(hass, config_entry)
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"node": NODE})
     from homeassistant.data_entry_flow import InvalidData
 
     with pytest.raises(InvalidData):
         await hass.config_entries.options.async_configure(result["flow_id"], {CONF_CHEMISTRY: "lead-acid"})
+
+
+async def test_options_map_regions_are_kept_as_iata_codes(hass, config_entry, mqtt_client, file_upload_ready):
+    hass.config_entries.async_update_entry(config_entry, options={CONF_CHEMISTRY: {SOLAR: "lifepo4"}})
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "map"})
+    assert result["step_id"] == "map"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"map_regions": "lpi, jkg;x  GOT"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert config_entry.options == {CONF_CHEMISTRY: {SOLAR: "lifepo4"}, "map_regions": "GOT, JKG, LPI"}

@@ -26,6 +26,13 @@
   "options": {
     "step": {
       "init": {
+        "title": "Inställningar",
+        "menu_options": {
+          "battery": "Batterityp för en nod",
+          "map": "Regioner på kartkortet"
+        }
+      },
+      "battery": {
         "title": "Batteri",
         "description": "Välj den nod vars batterityp du vill ställa in.",
         "data": {
@@ -37,6 +44,16 @@
         "description": "Batteriets procent uppskattas från cellspänningen med urladdningskurvan för batteritypen. Välj Inget för en nod på nätström eller med ett batteri du inte vill se i procent: spänningen finns kvar.",
         "data": {
           "chemistry": "Batterityp"
+        }
+      },
+      "map": {
+        "title": "Regioner på kartkortet",
+        "description": "Kartkortet visar dina noder och repeatrarna runt dem, med positioner från Beacon (beacon.meshcoresverige.se). Det hittar regionerna från dina noder: en nod med wifi talar om sin region. Lägg till IATA-koder här för en region som inte hittas, till exempel när alla dina noder saknar wifi.",
+        "data": {
+          "map_regions": "IATA-koder"
+        },
+        "data_description": {
+          "map_regions": "Tre bokstäver var, åtskilda med komma, till exempel JKG, LPI. Lämna tomt för att bara använda dina noders regioner."
         }
       }
     },

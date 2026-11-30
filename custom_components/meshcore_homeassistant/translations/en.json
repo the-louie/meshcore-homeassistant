@@ -26,6 +26,13 @@
   "options": {
     "step": {
       "init": {
+        "title": "Options",
+        "menu_options": {
+          "battery": "Battery type of a node",
+          "map": "Regions on the map card"
+        }
+      },
+      "battery": {
         "title": "Battery",
         "description": "Choose the node whose battery type you want to set.",
         "data": {
@@ -37,6 +44,16 @@
         "description": "The battery percentage is estimated from the cell voltage, with the discharge curve of this battery type. Choose None for a node on mains power or with a battery you do not want shown as a percentage: the voltage stays.",
         "data": {
           "chemistry": "Battery type"
+        }
+      },
+      "map": {
+        "title": "Regions on the map card",
+        "description": "The map card shows your nodes and the repeaters around them, with positions from Beacon (beacon.meshcoresverige.se). It finds the regions from your nodes: a node with Wi-Fi names its region. Add IATA codes here for a region it does not find, for example when all your nodes are without Wi-Fi.",
+        "data": {
+          "map_regions": "IATA codes"
+        },
+        "data_description": {
+          "map_regions": "Three letters each, separated by commas, for example JKG, LPI. Leave empty to use only your nodes' regions."
         }
       }
     },

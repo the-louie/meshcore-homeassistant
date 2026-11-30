@@ -159,7 +159,45 @@ The integration is installed through [HACS](https://hacs.xyz) as a custom reposi
    Wi-Fi as soon as the command server holds an announce from them.
 
 To change the battery type of a node: **Settings**, **Devices & services**, **MeshCore lou
-nodes**, **Configure**, pick the node, then the battery type.
+nodes**, **Configure**, **Battery type of a node**, pick the node, then the battery type.
+
+## The map card
+
+The integration brings its own dashboard card, `custom:meshcore-map-card`, so there is nothing
+more to install. It shows your nodes on a map, the area's other repeaters as small dim dots
+and your nodes' neighbour links as faint lines, framed on your nodes. A node's marker shape is
+its state:
+
+- ● ok
+- ▲ needs attention: not heard for 24 hours (48 for a node without Wi-Fi), battery under
+  3.5 V, or no answer to its last command
+- ✕ the node refused its last command
+- ○ not known yet: nothing heard from it
+
+Select a node to open its details. The map follows Home Assistant's light or dark theme.
+
+To add it: edit a dashboard, **Add card**, and pick **MeshCore map** (or search for it). In
+YAML:
+
+```yaml
+type: custom:meshcore-map-card
+title: My nodes     # optional
+height: 400         # optional, the map's height in pixels (default 300)
+```
+
+Positions and neighbours come from Beacon at
+[beacon.meshcoresverige.se](https://beacon.meshcoresverige.se). Home Assistant fetches them,
+once every 15 minutes for each region your nodes are in, and the card reads them from Home
+Assistant. Your browser fetches only the map tiles, from
+[OpenFreeMap](https://openfreemap.org/). A node appears on the map once Beacon knows its
+position, that is once it has sent an advert with a position that an Observer heard. When
+Beacon cannot be reached, the card says the positions are not available.
+
+The regions are found from your nodes: a node with Wi-Fi names its region in its alive
+message, and a node without Wi-Fi takes the region of your node that heard it. If all your
+nodes are without Wi-Fi, or the map is missing a region, add its IATA code under
+**Settings**, **Devices & services**, **MeshCore lou nodes**, **Configure**, **Regions on the
+map card** (for example `JKG, LPI`).
 
 ## Battery percentage
 
@@ -187,7 +225,18 @@ the parts of [mccontrol-cli](https://github.com/sweden-mesh/mccontrol-cli) it ne
 `custom_components/meshcore_homeassistant/lou/`, and `tests/test_vectors.py` pins it to the
 vectors of [mccontrol-spec](https://github.com/sweden-mesh/mccontrol-spec) (copied to
 `tests/vectors/`). The deny list, the command table and the result texts are the spec's data
-files, copied to `lou/spec/` and pinned by `tests/test_denylist.py`.
+files, copied to `lou/spec/` and pinned by `tests/test_denylist.py`; the area table there
+turns a region into IATA codes for the map.
+
+The map card is plain JavaScript in `custom_components/meshcore_homeassistant/frontend/`, with
+MapLibre GL vendored from mccontrol-web unchanged (pinned by `tests/test_map.py`). The Beacon
+tests read a saved answer, `tests/fixtures/beacon-nodes-jkg.json`. To render the card in
+headless Chrome, light and dark, at 390 and 1280 px, with a fake Home Assistant and no network:
+
+```sh
+npm install -g puppeteer   # once; it can use the installed Chrome
+node tests/frontend/render.mjs [a folder for screenshots]
+```
 
 ## License
 

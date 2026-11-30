@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-beta.1
+
+- A map card, `custom:meshcore-map-card`, bundled with the integration and added to every
+  dashboard by itself: your nodes as markers whose shape is their state (● ok, ▲ needs
+  attention, ✕ refused, ○ not known), the area's other repeaters and the neighbour links, on
+  OpenFreeMap in Home Assistant's light or dark theme. Selecting a node opens its details.
+- Home Assistant fetches the positions from Beacon (beacon.meshcoresverige.se), at most once per
+  region every 15 minutes, and serves them to the card over the websocket command
+  `meshcore_homeassistant/map`. The regions come from the nodes' alive messages; an option adds
+  IATA codes by hand.
+- The options open on a menu: the battery type of a node, or the regions on the map card.
+- The spec's area table (`areas.json`, mccontrol-spec 0f1b52d) is vendored with the other spec files.
+
 ## 0.2.0-beta.2
 
 - A Send advert button (`advert`, admitted from lou-21; the node allows one remote advert per
