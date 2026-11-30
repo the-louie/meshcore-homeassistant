@@ -1,6 +1,6 @@
 {
   "domain": "meshcore_homeassistant",
-  "name": "MeshCore lou nodes",
+  "name": "meshcore-homeassistant",
   "codeowners": ["@the-louie"],
   "config_flow": true,
   "dependencies": ["file_upload"],
