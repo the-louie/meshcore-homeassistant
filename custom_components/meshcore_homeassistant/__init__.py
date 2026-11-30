@@ -6,25 +6,40 @@ those sealed to the owner's command key, and makes a device of each node. A node
 can be commanded over the broker (buttons, a relay switch, the `send_command` action): each
 command is checked against the deny list, signed and sealed with the owner's key, and sent to
 that node alone. Nothing here transmits on the mesh by itself.
+
+The owner's node book (W-42) is read and written as a full peer of mccontrol: the merged book
+is kept in a Store, a device removed here is a removal there, and a node in the book but not
+heard yet is a device too.
 """
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.components import persistent_notification
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_OLD_KEYS, CONF_SEED, DOMAIN
+from .const import CONF_BOOK, CONF_OLD_KEYS, CONF_SEED, DOMAIN
 from .beacon_map import REFRESH, beacon_cache, regions_for
 from .control import Commander
 from .hub import LouHub, login_seed
 from .map_card import async_register_card, async_register_websocket
 from .rekey import sweep_backups
 from .services import async_setup_services
+
+BOOK_CHECK = timedelta(hours=1)  # a book over 30 days old is written again
+BOOK_NOTICE = (
+    "Your node list is kept sealed on the command server so your other mccontrol and Home Assistant see it; "
+    "only your key opens it. Switch it off in this integration's options."
+)
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SENSOR]
 
@@ -48,6 +63,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
         entry.data[CONF_SEED],
         login_seed(hass, entry.entry_id),
         old_keys=entry.data.get(CONF_OLD_KEYS),
+        book_on=entry.options.get(CONF_BOOK, True),
     )
     hub.commander = Commander(hass, hub, entry.entry_id)
     hub.options = dict(entry.options)
@@ -58,6 +74,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
         hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_OLD_KEYS: hub.old_keys()})
 
     hub.on_old_keys_changed = _old_keys_changed
+    store = book_store(hass, entry.entry_id)
+    stored = await store.async_load() or {}
+    hub.book_load(stored)
+    notice = bool(stored.get("notice")) or hub.book_on
+    hub.on_book_changed = lambda: store.async_delay_save(lambda: {**hub.book_state(), "notice": notice}, 2)
+    if hub.book_on and not stored.get("notice"):  # said plainly at first use
+        persistent_notification.async_create(hass, BOOK_NOTICE, title="MeshCore: your node list",
+                                             notification_id=f"{DOMAIN}_{entry.entry_id}_book")
+        await store.async_save({**hub.book_state(), "notice": True})
     entry.runtime_data = hub
     await hass.async_add_executor_job(sweep_backups, hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -69,6 +94,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
         await beacon_cache(hass).refresh(regions_for([hub]))
 
     entry.async_on_unload(async_track_time_interval(hass, _refresh_map, REFRESH, name=f"{DOMAIN} map"))
+    entry.async_on_unload(
+        async_track_time_interval(hass, lambda _now: hub.book_schedule(), BOOK_CHECK, name=f"{DOMAIN} book")
+    )
+    return True
+
+
+def book_store(hass: HomeAssistant, entry_id: str) -> Store:
+    """The merged node book of one entry: no key, no secret. One Store per entry for the life of
+    Home Assistant, so a reload reads a save still waiting."""
+    stores = hass.data.setdefault(DOMAIN, {}).setdefault("book_stores", {})
+    if entry_id not in stores:
+        stores[entry_id] = Store(hass, 1, f"{DOMAIN}.{entry_id}.book")
+    return stores[entry_id]
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: LouConfigEntry) -> None:
+    """The entry deleted: its kept book goes too (the server's copy stays until it expires)."""
+    await book_store(hass, entry.entry_id).async_remove()
+    hass.data.get(DOMAIN, {}).get("book_stores", {}).pop(entry.entry_id, None)
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: LouConfigEntry, device: dr.DeviceEntry) -> bool:
+    """A node's device removed by the owner: a removal in the book, so the node stays out here and
+    in every mccontrol until the owner adds it back, heard again or not."""
+    key = next((i[1] for i in device.identifiers if i[0] == DOMAIN), None)
+    if key is not None and getattr(entry, "runtime_data", None) is not None:
+        entry.runtime_data.book_remove(key)
     return True
 
 

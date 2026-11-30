@@ -13,7 +13,9 @@ made autonomous:
 4. Once at least one node moved, the new key becomes the entry's key. The replaced key is
    kept for the nodes still on it (nodes without Wi-Fi, which have no relay in this beta;
    nodes that failed or did not answer; nodes not seen yet) for 30 days at least, and after
-   that dropped only when no node has been seen on it.
+   that dropped only when no node has been seen on it. The owner's node book follows the key:
+   after the reload it is read on the new key's book ID, finds nothing there, and is written
+   there (the old ID's copy is left to the server's 180-day expiry).
 5. The new key is handed to the owner as an mccontrol key backup file, sealed with the
    passphrase given to the action, at a random URL under /local that is deleted after 24 hours.
 """

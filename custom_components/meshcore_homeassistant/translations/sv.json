@@ -29,7 +29,8 @@
         "title": "Inställningar",
         "menu_options": {
           "battery": "Batterityp för en nod",
-          "map": "Regioner på kartkortet"
+          "map": "Regioner på kartkortet",
+          "book": "Nodlistan på kommandoservern"
         }
       },
       "battery": {
@@ -55,10 +56,24 @@
         "data_description": {
           "map_regions": "Tre bokstäver var, åtskilda med komma, till exempel JKG, LPI. Lämna tomt för att bara använda dina noders regioner."
         }
+      },
+      "book": {
+        "title": "Din nodlista på kommandoservern",
+        "description": "Din nodlista (noderna, deras namn och versioner, och de du tagit bort) sparas förseglad på kommandoservern så att dina andra mccontrol och Home Assistant ser den; bara din nyckel öppnar den. Home Assistant läser den, lägger till det den lär sig av nodernas meddelanden och skriver tillbaka den högst en gång i minuten. En enhet du tar bort här tas bort där också, och hålls borta tills du lägger till den igen med åtgärden add_node.",
+        "data": {
+          "book": "Spara nodlistan på kommandoservern"
+        }
+      },
+      "book_off": {
+        "title": "Stäng av nodlistan?",
+        "description": "Kopian på kommandoservern raderas nu, och Home Assistant slutar läsa och skriva den. Dina andra mccontrol har egna kopior och kan skriva den igen. Home Assistant behåller sin kopia, till om du slår på den igen."
       }
     },
     "abort": {
       "no_nodes": "Ingen nod har hittats ännu. Vänta tills en nods meddelande har lästs och försök sedan igen."
+    },
+    "error": {
+      "not_connected": "Inte ansluten till kommandoservern, så dess kopia kunde inte raderas. Inget ändrades; försök igen."
     }
   },
   "selector": {
@@ -180,6 +195,24 @@
           "description": "Vilken nyckel som ska bytas, när fler än en är inlagd."
         }
       }
+    },
+    "add_node": {
+      "name": "Lägg till en nod",
+      "description": "Lägger till en nod i din nodlista med dess nyckel, även en du tagit bort förut: den blir en enhet här (otillgänglig tills ett meddelande från den öppnas) och syns i dina andra mccontrol. Inget skickas till noden.",
+      "fields": {
+        "node": {
+          "name": "Nodens nyckel",
+          "description": "Nodens publika nyckel, 64 hextecken."
+        },
+        "name": {
+          "name": "Namn",
+          "description": "Ditt namn på noden, högst 40 tecken."
+        },
+        "config_entry_id": {
+          "name": "Nyckel",
+          "description": "Vems nodlista, när fler än en nyckel är inlagd."
+        }
+      }
     }
   },
   "exceptions": {
@@ -190,7 +223,7 @@
       "message": "{node} är ingen nodnyckel: en nyckel är 64 hextecken."
     },
     "which_entry": {
-      "message": "Ange vilken nyckel som ska bytas: fler än en, eller ingen, är inlagd."
+      "message": "Ange nyckeln: fler än en, eller ingen, är inlagd."
     },
     "replace_key_refused": {
       "message": "Nyckeln byttes inte: {why}."

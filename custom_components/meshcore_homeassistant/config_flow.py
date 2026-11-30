@@ -1,4 +1,5 @@
-"""Setup in the UI: the mccontrol key backup file and its passphrase; per node, the battery."""
+"""Setup in the UI: the mccontrol key backup file and its passphrase; per node, the battery; the
+map's regions; the owner's node book on or off."""
 
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     FileSelector,
     FileSelectorConfig,
     SelectOptionDict,
@@ -26,6 +28,7 @@ from . import battery
 from .beacon_map import parse_regions
 from .const import (
     BROKER_HOST,
+    CONF_BOOK,
     CONF_CHEMISTRY,
     CONF_KEY_FILE,
     CONF_MAP_REGIONS,
@@ -94,12 +97,34 @@ class LouConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class LouOptionsFlow(OptionsFlow):
-    """A node's battery chemistry, or the map card's extra regions."""
+    """A node's battery chemistry, the map card's extra regions, or the node book on or off."""
 
     _node: str
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(step_id="init", menu_options=["battery", "map"])
+        return self.async_show_menu(step_id="init", menu_options=["battery", "map", "book"])
+
+    async def async_step_book(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The owner's node book on the command server (W-42); off asks first, then clears it."""
+        current = bool(self.config_entry.options.get(CONF_BOOK, True))
+        if user_input is not None:
+            if current and not user_input[CONF_BOOK]:
+                return await self.async_step_book_off()
+            return self.async_create_entry(data={**self.config_entry.options, CONF_BOOK: user_input[CONF_BOOK]})
+        return self.async_show_form(
+            step_id="book", data_schema=vol.Schema({vol.Required(CONF_BOOK, default=current): BooleanSelector()})
+        )
+
+    async def async_step_book_off(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Confirmed: an empty retained message clears the server's copy, then no more reading
+        or writing. The copy kept in Home Assistant stays, for when it is switched on again."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            hub = getattr(self.config_entry, "runtime_data", None)
+            if hub is not None and await hub.book_clear():
+                return self.async_create_entry(data={**self.config_entry.options, CONF_BOOK: False})
+            errors["base"] = "not_connected"
+        return self.async_show_form(step_id="book_off", data_schema=vol.Schema({}), errors=errors)
 
     async def async_step_map(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """IATA codes the map card fetches besides those the nodes name (W-70)."""

@@ -2,8 +2,9 @@
 
 The client subscribes to `mcc/alive/+` and `mcc/node/+` to read the nodes, and to `mcc/r/<RID>`
 for the answers to commands. It publishes only what `control.Commander` hands it: a sealed
-command to one node, on `mcc/cmd/<KEY>`, after a person or an automation asked for it. It sets
-no will. The broker login is a token made with a throwaway key drawn at random (never the
+command to one node, on `mcc/cmd/<KEY>`, after a person or an automation asked for it; and,
+unless switched off, the owner's node book (W-42) on its exact `mcc/book/<ID>`, which it reads
+and stays subscribed to, retained, sealed, at most once a minute. It sets no will. The broker login is a token made with a throwaway key drawn at random (never the
 owner's command key), kept for the life of Home Assistant so a reload does not count as a new
 login key on the broker; the RID is drawn at random for each hub.
 """
@@ -18,20 +19,23 @@ import logging
 import time
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 
 from .const import (
     BROKER_HOST,
     BROKER_PORT,
     DOMAIN,
+    SIGNAL_BOOK_NODE,
     SIGNAL_NEW_NODE,
     SIGNAL_NODE_UPDATED,
     SOURCE_ALIVE,
     SOURCE_ANNOUNCE,
 )
-from .lou import keys, mcc3, token
+from .lou import book, keys, mcc3, token
 
 if TYPE_CHECKING:
     from .control import CommandResult, Commander
@@ -39,6 +43,12 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 SUBSCRIPTIONS = (mcc3.ALIVE_FILTER, mcc3.NODE_FILTER)
+
+BOOK_BY = "ha"
+BOOK_WAIT_SECS = 2  # for the retained book after subscribing
+BOOK_WRITE_GAP_SECS = 60
+BOOK_REWRITE_SECS = 30 * 86400  # the server clears a book not written for 180 days
+BOOK_NOT_HEARD_MODEL = "lou node, not heard yet"
 
 
 @dataclass(frozen=True)
@@ -108,6 +118,7 @@ class LouHub:
         login_seed: str,
         client_factory: Callable[[], Any] | None = None,
         old_keys: dict[str, dict[str, Any]] | None = None,
+        book_on: bool = True,
     ) -> None:
         self.hass = hass
         self.entry_id = entry_id
@@ -141,6 +152,21 @@ class LouHub:
         self.commander: Commander | None = None
         self.stats: dict[str, dict[str, Any]] = {}  # per node: what the last Refresh read
         self.last_command: dict[str, CommandResult] = {}
+        # The owner's node book: the merged document, kept in a Store by __init__.py.
+        self.book_on = book_on
+        self.book_id, _ = book.book_ids(seed_hex)
+        self.book_topic = book.topic(self.book_id)
+        self.book_doc: dict[str, Any] = book.empty(BOOK_BY)
+        self.book_counter = 0  # the highest counter read or written
+        self.book_last_write = 0.0
+        self.book_server: dict[str, Any] | None = None  # the copy last read from (or written to) the server
+        self.book_ready = False  # the retained book came, or BOOK_WAIT_SECS passed after subscribing
+        self.book_written_id: str | None = None  # the ID the doc was last written under
+        self.on_book_changed: Callable[[], None] | None = None
+        self._book_timer: Callable[[], None] | None = None
+        self._book_wait: Callable[[], None] | None = None
+        self._hidden: dict[str, NodeState] = {}  # removed in the book, heard since this hub started
+        self._removed_live: set[str] = set()  # their entities went this run: a re-add reloads the entry
 
     # -- reading a message (pure, runs in the MQTT thread) -------------------------------------
 
@@ -218,7 +244,12 @@ class LouHub:
 
     @callback
     def apply(self, node: NodeState) -> None:
-        """Keep the newer of `node` and what is known; tell the entities."""
+        """Keep the newer of `node` and what is known; tell the entities. A node removed in the
+        book stays hidden; what its message says is still evidence for the book."""
+        if not self._book_listed(node.key):
+            self._book_evidence(node, self._hidden.get(node.key))
+            self._hidden[node.key] = node
+            return
         old = self.nodes.get(node.key)
         if old is not None:
             if old.source == SOURCE_ALIVE and node.source == SOURCE_ANNOUNCE:
@@ -245,6 +276,213 @@ class LouHub:
         if old is None or old.source != node.source:
             async_dispatcher_send(self.hass, SIGNAL_NEW_NODE.format(entry_id=self.entry_id), node.key)
         async_dispatcher_send(self.hass, SIGNAL_NODE_UPDATED.format(entry_id=self.entry_id, key=node.key))
+        self._book_evidence(node, old)
+
+    # -- the owner's node book (W-42) -----------------------------------------------------------
+
+    def _book_listed(self, key: str) -> bool:
+        entry = self.book_doc["nodes"].get(key)
+        return entry is None or book.listed(entry)
+
+    @callback
+    def _book_evidence(self, node: NodeState, old: NodeState | None) -> None:
+        """`name`, `ver` and `meshOnly` from an alive message or announce, when they change. The
+        name is the node's own: written when the book has none or the node was renamed, so an
+        owner's label from mccontrol is not overwritten by every message. Never sets `added`."""
+        entry = self.book_doc["nodes"].get(node.key) or {"added": None, "removed": None, "f": {}}
+        fields = entry.get("f") if isinstance(entry.get("f"), dict) else {}
+        now = int(time.time())
+        learned: dict[str, Any] = {}
+        if node.name and ("name" not in fields or (old is not None and old.name != node.name)):
+            learned["name"] = node.name
+        if node.version:
+            learned["ver"] = node.version
+        learned["meshOnly"] = node.source == SOURCE_ANNOUNCE
+        changed = {
+            name: [value, now]
+            for name, value in learned.items()
+            if not (book._stamped(fields.get(name)) and fields[name][0] == value)
+        }
+        if not changed:
+            return
+        doc = {**self.book_doc, "nodes": {**self.book_doc["nodes"], node.key: {**entry, "f": {**fields, **changed}}}}
+        self.book_set(book.merge(self.book_doc, doc))
+
+    @callback
+    def book_set(self, doc: dict[str, Any], removing: str | None = None) -> None:
+        """Take a merged book: hide what it removes, show what it lists, keep it, write it.
+        `removing`: the device Home Assistant is removing itself."""
+        self.book_doc = doc
+        registry = dr.async_get(self.hass)
+        for key, entry in doc["nodes"].items():
+            device = registry.async_get_device(identifiers={(DOMAIN, key)})
+            if not book.listed(entry):
+                node = self.nodes.pop(key, None)
+                if node is not None:
+                    self._hidden[key] = node
+                if device is not None and self.entry_id in device.config_entries and key != removing:
+                    registry.async_remove_device(device.id)
+                    self._removed_live.add(key)
+                continue
+            if key in self._removed_live:
+                self._removed_live.discard(key)
+                self._hidden.pop(key, None)
+                self.hass.config_entries.async_schedule_reload(self.entry_id)  # its entities went this run
+                continue
+            if key in self._hidden:
+                self.apply(self._hidden.pop(key))
+            elif key not in self.nodes:
+                self._book_device(registry, device, key, entry)
+        if self.on_book_changed is not None:
+            self.on_book_changed()
+        self.book_schedule()
+
+    @callback
+    def _book_device(self, registry: dr.DeviceRegistry, device: dr.DeviceEntry | None, key: str, entry: dict) -> None:
+        """A device for a node in the book but not heard yet: its name and version from the
+        book, its entity unavailable until a message from it opens."""
+        fields = entry.get("f") if isinstance(entry.get("f"), dict) else {}
+        name = fields.get("name", [None])[0] if book._stamped(fields.get("name")) else None
+        ver = fields.get("ver", [None])[0] if book._stamped(fields.get("ver")) else None
+        name = name if isinstance(name, str) and name else key[: keys.NODE_HEX_LEN]
+        ver = ver if isinstance(ver, str) and ver else None
+        if device is None or device.name != name or device.sw_version != ver:
+            registry.async_get_or_create(
+                config_entry_id=self.entry_id,
+                identifiers={(DOMAIN, key)},
+                name=name,
+                manufacturer="MeshCore",
+                model=BOOK_NOT_HEARD_MODEL,
+                sw_version=ver,
+                serial_number=key,
+            )
+        async_dispatcher_send(self.hass, SIGNAL_BOOK_NODE.format(entry_id=self.entry_id), key)
+
+    def book_only(self) -> list[str]:
+        """Nodes listed in the book and not heard yet."""
+        return [k for k, e in self.book_doc["nodes"].items() if book.listed(e) and k not in self.nodes]
+
+    @callback
+    def book_remove(self, key: str) -> None:
+        """The owner removed the node's device in Home Assistant: a removal in the book."""
+        entry = self.book_doc["nodes"].get(key) or {"added": None, "removed": None, "f": {}}
+        doc = {**self.book_doc, "nodes": {**self.book_doc["nodes"], key: {**entry, "removed": int(time.time())}}}
+        self._removed_live.add(key)
+        self.book_set(book.merge(self.book_doc, doc), removing=key)
+
+    @callback
+    def book_add(self, key: str, name: str | None = None) -> None:
+        """The owner's add: `added` now (after any removal), and the name as the owner's label."""
+        now = int(time.time())
+        entry = self.book_doc["nodes"].get(key) or {"added": None, "removed": None, "f": {}}
+        removed = entry.get("removed")
+        added = max(now, (removed + 1) if isinstance(removed, int) else 0, entry.get("added") or 0)
+        fields = entry.get("f") if isinstance(entry.get("f"), dict) else {}
+        if name:
+            fields = {**fields, "name": [name, now]}
+        doc = {**self.book_doc, "nodes": {**self.book_doc["nodes"], key: {**entry, "added": added, "f": fields}}}
+        self.book_set(book.merge(self.book_doc, doc))
+
+    @callback
+    def book_received(self, counter: int | None, doc: dict[str, Any] | None) -> None:
+        """A book read on the exact topic (None: the server's copy was cleared)."""
+        self.book_ready = True
+        self.book_server = doc
+        if counter is not None:
+            self.book_counter = max(self.book_counter, counter)
+        if doc is None:
+            self.book_schedule()
+            return
+        self.book_set(book.merge(self.book_doc, doc))
+
+    def book_needs_write(self, now: float) -> bool:
+        server = self.book_server
+        if server is None:
+            return bool(self.book_doc["nodes"])
+        return not book.same(self.book_doc, server) or now - int(server.get("at") or 0) > BOOK_REWRITE_SECS
+
+    @callback
+    def book_schedule(self) -> None:
+        """Write the book when it differs from the server's, at most once a minute."""
+        if not self.book_on or self._book_timer is not None or self.hass is None:
+            return
+        delay = max(0.0, self.book_last_write + BOOK_WRITE_GAP_SECS - time.time())
+
+        @callback
+        def _due(_now) -> None:
+            self._book_timer = None
+            self.hass.async_create_task(self.book_flush(), eager_start=True)
+
+        self._book_timer = async_call_later(self.hass, delay, _due)
+
+    async def book_flush(self, now: float | None = None) -> str:
+        """One write when it is due: `off`, `not-ready`, `waiting`, `unchanged`, `written`,
+        `too-big` (the owner is told) or `failed` (tried again in a minute)."""
+        now = time.time() if now is None else now
+        if not self.book_on:
+            return "off"
+        if not (self.connected and self.book_ready):
+            return "not-ready"
+        if now - self.book_last_write < BOOK_WRITE_GAP_SECS:
+            self.book_schedule()
+            return "waiting"
+        if not self.book_needs_write(now):
+            return "unchanged"
+        try:
+            out = book.prune({**self.book_doc, "at": int(now), "by": BOOK_BY})
+        except book.TooBig:
+            persistent_notification.async_create(
+                self.hass,
+                "Your node book is too big for the command server even without the removed nodes, so it was not "
+                "written. Remove nodes you no longer use.",
+                title="MeshCore: node book not written",
+                notification_id=f"{DOMAIN}_{self.entry_id}_book_too_big",
+            )
+            return "too-big"
+        counter = max(int(now), self.book_counter + 1)
+        payload = book.seal_book(self.opener.seed, out, counter)
+        self.book_last_write = now
+        if not await self.hass.async_add_executor_job(self.publish, self.book_topic, payload, True):
+            self.book_schedule()
+            return "failed"
+        self.book_counter = counter
+        self.book_server = out
+        self.book_written_id = self.book_id
+        if self.on_book_changed is not None:
+            self.on_book_changed()
+        return "written"
+
+    async def book_clear(self) -> bool:
+        """Switch the book off: stop reading, and clear the server's copy with an empty retained
+        message. False when the broker did not take it."""
+        self.book_on = False
+        self.book_ready = False
+        if self._book_timer is not None:
+            self._book_timer()
+            self._book_timer = None
+        client = self._client
+        if client is not None:
+            await self.hass.async_add_executor_job(client.unsubscribe, self.book_topic)
+        if await self.hass.async_add_executor_job(self.publish, self.book_topic, "", True):
+            return True
+        self.book_on = True  # not cleared: it stays on, and is read again
+        if client is not None and self.connected:
+            await self.hass.async_add_executor_job(client.subscribe, self.book_topic, 1)
+            self._book_subscribed()
+        return False
+
+    def book_state(self) -> dict[str, Any]:
+        """What the Store keeps: no key, no secret."""
+        return {"doc": self.book_doc, "counter": self.book_counter, "last_write": self.book_last_write,
+                "id": self.book_written_id}
+
+    def book_load(self, data: dict[str, Any] | None) -> None:
+        if not data or not isinstance(data.get("doc"), dict) or not isinstance(data["doc"].get("nodes"), dict):
+            return
+        self.book_doc = data["doc"]
+        self.book_counter = int(data.get("counter") or 0)
+        self.book_last_write = float(data.get("last_write") or 0)
+        self.book_written_id = data.get("id")
 
     # -- keys ------------------------------------------------------------------------------------
 
@@ -335,19 +573,40 @@ class LouHub:
             _LOGGER.warning("%s refused the login: %s", BROKER_HOST, reason_code)
             return
         _LOGGER.debug("connected to %s", BROKER_HOST)
-        for topic in (*SUBSCRIPTIONS, self.reply_topic):
+        topics = (*SUBSCRIPTIONS, self.reply_topic) + ((self.book_topic,) if self.book_on else ())
+        for topic in topics:
             client.subscribe(topic, qos=1)
         self.connected = True
+        if self.book_on:
+            self.hass.loop.call_soon_threadsafe(self._book_subscribed)
+
+    @callback
+    def _book_subscribed(self) -> None:
+        """Take the retained book if one comes in BOOK_WAIT_SECS, then write when it is due."""
+        self.book_ready = False
+
+        @callback
+        def _waited(_now) -> None:
+            self._book_wait = None
+            if not self.book_ready:
+                self.book_ready = True
+                self.book_server = None
+            self.book_schedule()
+
+        if self._book_wait is not None:
+            self._book_wait()
+        self._book_wait = async_call_later(self.hass, BOOK_WAIT_SECS, _waited)
 
     def _on_disconnect(self, _client, _userdata, *_args) -> None:
         self.connected = False
 
-    def publish(self, topic: str, payload: str) -> bool:
-        """Publish one sealed command (executor thread). False when the broker did not take it."""
+    def publish(self, topic: str, payload: str, retain: bool = False) -> bool:
+        """Publish one sealed command, or the book retained (executor thread). False when the
+        broker did not take it."""
         client = self._client
         if client is None or not self.connected:
             return False
-        info = client.publish(topic, payload, qos=1)
+        info = client.publish(topic, payload, qos=1, retain=retain) if retain else client.publish(topic, payload, qos=1)
         if info.rc != 0:
             return False
         try:
@@ -365,6 +624,9 @@ class LouHub:
             if self.commander is not None and msg.payload:
                 self.commander.on_result(bytes(msg.payload))
             return
+        if msg.topic == self.book_topic:
+            self._read_book(bytes(msg.payload or b""))
+            return
         try:
             node = self.read(msg.topic, msg.payload, bool(msg.retain))
         except Exception:  # noqa: BLE001 -- one bad message must not stop the client
@@ -372,6 +634,20 @@ class LouHub:
             return
         if node is not None:
             self.hass.loop.call_soon_threadsafe(self.apply, node)
+
+    def _read_book(self, payload: bytes) -> None:
+        """MQTT thread: open the book (or drop it silently) and hand it to the loop."""
+        if not self.book_on:
+            return
+        if not payload:
+            self.hass.loop.call_soon_threadsafe(self.book_received, None, None)
+            return
+        try:
+            counter, doc = book.open_book(self.opener.seed, self.book_id, payload, last_counter=self.book_counter or None)
+        except (book.Refused, ValueError):
+            _LOGGER.debug("a book on %s did not open", self.book_topic[:17])
+            return
+        self.hass.loop.call_soon_threadsafe(self.book_received, counter, doc)
 
     def _start(self) -> None:
         client = self._client_factory()
@@ -396,6 +672,10 @@ class LouHub:
         await self.hass.async_add_executor_job(self._start)
 
     async def async_stop(self) -> None:
+        for cancel in (self._book_timer, self._book_wait):
+            if cancel is not None:
+                cancel()
+        self._book_timer = self._book_wait = None
         await self.hass.async_add_executor_job(self._stop)
 
 

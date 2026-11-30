@@ -33,7 +33,9 @@ class LouEntity(Entity):
         self.key = key
         self.entity_description = description
         self._attr_unique_id = f"{key}_{description.key}"
-        self._attr_device_info = device_info(hub.nodes[key])
+        node = hub.nodes.get(key)
+        # A node in the book but not heard yet: its device was made from the book (hub.py).
+        self._attr_device_info = device_info(node) if node else DeviceInfo(identifiers={(DOMAIN, key)})
 
     @property
     def node(self) -> NodeState | None:

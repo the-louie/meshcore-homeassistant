@@ -9,7 +9,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import LouConfigEntry
-from .const import SIGNAL_NEW_NODE
+from .const import SIGNAL_BOOK_NODE, SIGNAL_NEW_NODE
 from .entity import LouEntity
 
 CLOCK_SET = BinarySensorEntityDescription(
@@ -31,11 +31,10 @@ async def async_setup_entry(
             added.add(key)
             async_add_entities([LouClockSet(hub, key, CLOCK_SET)])
 
-    for key in list(hub.nodes):
+    for key in [*hub.nodes, *hub.book_only()]:
         _new_node(key)
-    entry.async_on_unload(
-        async_dispatcher_connect(hass, SIGNAL_NEW_NODE.format(entry_id=entry.entry_id), _new_node)
-    )
+    for signal in (SIGNAL_NEW_NODE, SIGNAL_BOOK_NODE):  # a node in the book, not heard yet: unavailable
+        entry.async_on_unload(async_dispatcher_connect(hass, signal.format(entry_id=entry.entry_id), _new_node))
 
 
 class LouClockSet(LouEntity, BinarySensorEntity):

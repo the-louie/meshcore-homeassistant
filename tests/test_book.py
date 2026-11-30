@@ -1,0 +1,435 @@
+"""The owner's node book (W-42j): the vendored book code against the spec's `book` vectors, and
+Home Assistant as a full peer: a book written by another peer adds and removes devices, what the
+nodes' messages say is written back at most once a minute, a removal here is a removal there,
+`add_node`, switching it off clears the server's copy, and a new key writes under its new ID."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+import json
+import pathlib
+import random
+import secrets
+from types import SimpleNamespace
+
+import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from custom_components.meshcore_homeassistant import async_remove_config_entry_device
+from custom_components.meshcore_homeassistant.const import CONF_BOOK, DOMAIN
+from custom_components.meshcore_homeassistant.hub import BOOK_NOT_HEARD_MODEL, LouHub
+from custom_components.meshcore_homeassistant.lou import book, keys, mcc3
+
+from .conftest import OWNER_SEED
+from .sealing import alive_payload, announce_entry
+
+FREEZER = None
+VECTORS = pathlib.Path(__file__).parent / "vectors"
+VEC = json.loads((VECTORS / "mcc3-vectors.json").read_text(encoding="utf-8"))["book"]
+NODE_SEED = "A0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBF"
+NODE = keys.public_key_hex(NODE_SEED)
+SOLAR_SEED = "C0C1C2C3C4C5C6C7C8C9CACBCCCDCECFD0D1D2D3D4D5D6D7D8D9DADBDCDDDEDF"
+SOLAR = keys.public_key_hex(SOLAR_SEED)
+OTHER_SEED = "3132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F50"
+ALIVE = {
+    "boot": 3, "sequence": 5, "uptime": 3600, "clock": 1795000000, "last_counter": 7, "interval": 900,
+    "flags": 0x0A, "mesh": 2, "fingerprint": "ED54A59F", "via": 0, "version": "lou-21-rc",
+    "region": "se-jkp", "name": "SE-JKP-LOUTEST",
+}
+ANNOUNCE = {
+    "boot": 7, "sequence": 2, "uptime": 86400, "clock": 1795003600, "last_counter": 12, "flags": 0x08,
+    "battery_mv": 3987, "version": "lou-21-arrc", "name": "SE-JKP-Solar",
+}
+
+
+def doc(nodes=None, at=1796000000, by="cli"):
+    return {"v": 1, "at": at, "by": by, "nodes": nodes or {}}
+
+
+# -- the vectors -----------------------------------------------------------------------------
+
+
+def test_the_vectors_are_for_the_test_owner_and_nodes():
+    assert VEC["keys"]["command_seed"] == OWNER_SEED and VEC["keys"]["command_key"] == keys.public_key_hex(OWNER_SEED)
+    assert NODE in VEC["sealed"]["doc"]["nodes"] and SOLAR in VEC["sealed"]["doc"]["nodes"]
+
+
+def test_keys_and_topic():
+    id_hex, key = book.book_ids(OWNER_SEED)
+    assert id_hex == VEC["keys"]["id"] and key.hex().upper() == VEC["keys"]["k_book"]
+    assert book.topic(id_hex) == VEC["keys"]["topic"]
+    assert book.book_ids(OTHER_SEED)[0] == VEC["keys"]["other_owner_id"]
+
+
+def test_constants():
+    c = VEC["constants"]
+    assert list(book.SIZES) == c["sizes"] and book.MAX_BODY == c["max_body"]
+    assert (book.KIND, book.FORMAT, book.HEAD, book.BLOCK, book.MAX_BLOCKS) == (
+        c["kind"], c["format"], c["head"], c["block"], c["max_blocks"])
+    assert (book.INFO_ID, book.INFO_KEY, book.SIG_LABEL.decode()) == (
+        c["hkdf_info"]["id"], c["hkdf_info"]["key"], c["sig_label"])
+    assert list(book.PLAIN_FIELDS) == c["plain_fields"] and list(book.RELAY_FIELDS) == c["relay_fields"]
+    assert "ha" in c["by"]
+
+
+def test_seal_and_open_the_vector():
+    s = VEC["sealed"]
+    payload = book.seal_body(OWNER_SEED, bytes.fromhex(s["body"]), s["counter"], nonce=bytes.fromhex(s["nonce"]))
+    assert payload == s["payload"] and len(keys.unb64(payload)) == s["bytes"]
+    counter, opened = book.open_book(OWNER_SEED, VEC["keys"]["id"], payload)
+    assert counter == s["counter"] and opened == s["doc"]
+    assert book.canonical(opened).decode() == s["canonical"]
+    assert book.inflate(bytes.fromhex(s["body"])).decode() == s["canonical"]
+
+
+def test_the_refusals_in_the_vectors():
+    for case in VEC["refusals"]:
+        with pytest.raises(book.Refused) as exc:
+            book.open_book(OWNER_SEED, case["id"], case["payload"], last_counter=case["last_counter"])
+        assert exc.value.outcome == case["outcome"], case["name"]
+
+
+def test_an_equal_counter_opens_and_every_flipped_byte_is_refused():
+    id_hex = book.book_ids(OWNER_SEED)[0]
+    payload = book.seal_book(OWNER_SEED, doc({NODE: {"added": 1, "removed": None, "f": {}}}), 50)
+    assert book.open_book(OWNER_SEED, id_hex, payload, last_counter=50)[0] == 50
+    raw = keys.unb64(payload)
+    for i in range(0, len(raw), 7):
+        with pytest.raises(book.Refused):
+            book.open_book(OWNER_SEED, id_hex, keys.b64(raw[:i] + bytes([raw[i] ^ 1]) + raw[i + 1:]))
+
+
+def test_the_merge_cases_in_the_vectors():
+    for case in VEC["merges"]:
+        assert book.merge(case["a"], case["b"]) == case["merged"], case["name"]
+        assert book.merge(case["b"], case["a"]) == case["merged"], case["name"]
+        assert {k: book.listed(e) for k, e in case["merged"]["nodes"].items()} == case["listed"]
+
+
+def _random_doc(rng):
+    nodes = {}
+    for key in rng.sample([NODE, SOLAR, "A" * 64], rng.randint(0, 3)):
+        f = {name: [rng.choice(["x", "y", 1, None, True]), rng.choice([1, 2, 3])]
+             for name in rng.sample(book.PLAIN_FIELDS, rng.randint(0, 4))}
+        if rng.random() < 0.5:
+            f["relayHears"] = {r: [{"hears": rng.random() < .5, "snr": rng.choice([-6.5, 2])}, rng.choice([1, 2])]
+                               for r in rng.sample([NODE, SOLAR], rng.randint(1, 2))}
+        nodes[key] = {"added": rng.choice([None, 1, 5]), "removed": rng.choice([None, 2, 5]), "f": f}
+    return doc(nodes, at=rng.choice([1, 2]), by=rng.choice(book.BY))
+
+
+def test_merge_is_commutative_idempotent_and_associative():
+    rng = random.Random(42)
+    for _ in range(200):
+        a, b, c = (_random_doc(rng) for _ in range(3))
+        assert book.merge(a, b) == book.merge(b, a)
+        assert book.merge(a, a) == a
+        assert book.merge(book.merge(a, b), c) == book.merge(a, book.merge(b, c))
+
+
+def test_prune_drops_removed_fields_first():
+    nodes = {secrets.token_hex(32).upper(): {"added": 1, "removed": None if i < 10 else 1000 + i,
+                                             "f": {"name": [secrets.token_hex(40), 1]}} for i in range(90)}
+    out = book.prune(doc(nodes))
+    assert book.fits(out) and all(k in out["nodes"] for k, e in nodes.items() if book.listed(e))
+    assert all("f" not in e for e in out["nodes"].values() if not book.listed(e))
+
+
+# -- Home Assistant as a peer ------------------------------------------------------------------
+
+
+class Broker:
+    """The command server for one test: keeps retained messages and hands every publish on the
+    book topic back to the hub, as the broker does for a subscriber."""
+
+    def __init__(self, hass, hub):
+        self.hass, self.hub, self.retained, self.books = hass, hub, {}, []
+
+    def publish(self, topic, payload, qos=0, retain=False):
+        if retain:
+            self.retained[topic] = payload
+            if topic.startswith("mcc/book/"):
+                self.books.append((topic, payload))
+        if topic == self.hub.book_topic and self.hub.book_on:
+            self.deliver(topic, payload)
+        return SimpleNamespace(rc=0, wait_for_publish=lambda timeout=None: None, is_published=lambda: True)
+
+    def deliver(self, topic, payload, retain=True):
+        msg = SimpleNamespace(topic=topic, payload=payload.encode() if isinstance(payload, str) else payload,
+                              retain=retain)
+        self.hub._on_message(None, None, msg)
+
+    def peer_writes(self, document, counter):
+        """Another mccontrol with the same key writes the book."""
+        payload = book.seal_book(OWNER_SEED, document, counter)
+        self.retained[self.hub.book_topic] = payload
+        self.deliver(self.hub.book_topic, payload)
+
+    def server_book(self):
+        payload = self.retained.get(self.hub.book_topic)
+        return book.open_book(OWNER_SEED, self.hub.book_id, payload)[1] if payload else None
+
+
+async def _start(hass, config_entry, mqtt_client, retained_book=None):
+    """Set up the entry, connect, take the retained book (or wait for none)."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    hub = config_entry.runtime_data
+    broker = Broker(hass, hub)
+    mqtt_client.publish.side_effect = broker.publish
+    hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
+    await hass.async_block_till_done()
+    if retained_book is not None:
+        broker.peer_writes(*retained_book)
+    _later(hass, 3)
+    await hass.async_block_till_done()
+    return hub, broker
+
+
+@pytest.fixture(autouse=True)
+def _clock(freezer):
+    """The hub's minute between writes is wall-clock time: the tests move it."""
+    global FREEZER
+    FREEZER = freezer
+    yield
+
+
+def _later(hass, secs):
+    FREEZER.tick(timedelta(seconds=secs))
+    async_fire_time_changed(hass)
+
+
+async def _settle(hass, secs=61):
+    """Let the write wait out its minute."""
+    await hass.async_block_till_done()
+    _later(hass, secs)
+    await hass.async_block_till_done()
+
+
+def _device(hass, key):
+    return dr.async_get(hass).async_get_device(identifiers={(DOMAIN, key)})
+
+
+def _alive(hub, key=NODE, **over):
+    hub._on_message(None, None, SimpleNamespace(
+        topic=f"mcc/alive/{key}", payload=alive_payload(OWNER_SEED, key, dict(ALIVE, **over)).encode(), retain=True))
+
+
+async def _stop(hass, config_entry):
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_a_peers_book_adds_an_unheard_node_and_then_removes_it(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    assert mqtt_client.subscribe.call_args_list[-1].args[0] == hub.book_topic
+    broker.peer_writes(doc({SOLAR: {"added": 1795000000, "removed": None,
+                                    "f": {"name": ["Meadow", 1795000000], "ver": ["lou-21-arrc", 1795000000]}}}),
+                       1796000000)
+    await hass.async_block_till_done()
+    device = _device(hass, SOLAR)
+    assert device is not None and device.name == "Meadow" and device.sw_version == "lou-21-arrc"
+    assert device.model == BOOK_NOT_HEARD_MODEL and SOLAR not in hub.nodes
+    entities = er.async_entries_for_device(er.async_get(hass), device.id)
+    assert entities and all(hass.states.get(e.entity_id).state == "unavailable" for e in entities)
+
+    # the peer removes it: the device goes
+    broker.peer_writes(doc({SOLAR: {"added": 1795000000, "removed": 1796000100, "f": {}}}), 1796000100)
+    await hass.async_block_till_done()
+    assert _device(hass, SOLAR) is None
+    await _stop(hass, config_entry)
+
+
+async def test_a_heard_node_removed_by_a_peer_stays_hidden_when_heard_again(hass, config_entry, mqtt_client,
+                                                                            file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await hass.async_block_till_done()
+    assert NODE in hub.nodes and _device(hass, NODE) is not None
+    removal = {"added": None, "removed": int(dt_util.utcnow().timestamp()) + 5, "f": {}}
+    broker.peer_writes(doc({NODE: removal}), int(dt_util.utcnow().timestamp()) + 5)
+    await hass.async_block_till_done()
+    assert NODE not in hub.nodes and _device(hass, NODE) is None
+    _alive(hub, sequence=6)  # heard again: evidence only
+    await hass.async_block_till_done()
+    assert NODE not in hub.nodes and _device(hass, NODE) is None
+    assert not book.listed(hub.book_doc["nodes"][NODE])
+    await _stop(hass, config_entry)
+
+
+async def test_alive_evidence_is_written_at_most_once_a_minute(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await hass.async_block_till_done()
+    await _settle(hass, 1)
+    assert len(broker.books) == 1
+    written = broker.server_book()
+    assert written["by"] == "ha"
+    f = written["nodes"][NODE]["f"]
+    assert (f["name"][0], f["ver"][0], f["meshOnly"][0]) == ("SE-JKP-LOUTEST", "lou-21-rc", False)
+    assert written["nodes"][NODE]["added"] is None  # evidence never adds
+    # the same values again write nothing; a new version waits for the minute
+    _alive(hub, sequence=6)
+    await _settle(hass, 1)
+    assert len(broker.books) == 1
+    _alive(hub, sequence=7, version="lou-22-rc")
+    await _settle(hass, 1)
+    assert len(broker.books) == 1 and await hub.book_flush() == "waiting"
+    await _settle(hass)
+    assert len(broker.books) == 2 and broker.server_book()["nodes"][NODE]["f"]["ver"][0] == "lou-22-rc"
+    # an announce: meshOnly true
+    hub._on_message(None, None, SimpleNamespace(
+        topic=f"mcc/node/{SOLAR}", payload=announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE).encode(), retain=True))
+    await _settle(hass)
+    assert broker.server_book()["nodes"][SOLAR]["f"]["meshOnly"][0] is True
+    await _stop(hass, config_entry)
+
+
+async def test_removing_a_device_in_home_assistant_writes_a_removal(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    device = _device(hass, NODE)
+    assert await async_remove_config_entry_device(hass, config_entry, device)
+    dr.async_get(hass).async_update_device(device.id, remove_config_entry_id=config_entry.entry_id)
+    await _settle(hass)
+    assert not book.listed(broker.server_book()["nodes"][NODE])
+    _alive(hub, sequence=9)
+    await hass.async_block_till_done()
+    assert NODE not in hub.nodes and _device(hass, NODE) is None
+    # the owner adds it back: its entities went this run, so the entry reloads and it returns
+    await hass.services.async_call(DOMAIN, "add_node", {"node": NODE}, blocking=True)
+    await hass.async_block_till_done()
+    again = config_entry.runtime_data
+    assert again is not hub and book.listed(again.book_doc["nodes"][NODE])
+    mqtt_client.publish.side_effect = Broker(hass, again).publish
+    _alive(again, sequence=10)
+    await hass.async_block_till_done()
+    assert NODE in again.nodes and hass.states.get(_entity(hass, NODE)).state != "unavailable"
+    await _stop(hass, config_entry)
+
+
+def _entity(hass, key):
+    return er.async_entries_for_device(er.async_get(hass), _device(hass, key).id)[0].entity_id
+
+
+async def test_add_node_lists_it_again_and_names_it(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client,
+                               (doc({SOLAR: {"added": 1795000000, "removed": 1795600000, "f": {}}}), 1796000000))
+    assert _device(hass, SOLAR) is None
+    await hass.services.async_call(DOMAIN, "add_node", {"node": SOLAR.lower(), "name": "Hill"}, blocking=True)
+    await _settle(hass)
+    entry = broker.server_book()["nodes"][SOLAR]
+    assert book.listed(entry) and entry["f"]["name"][0] == "Hill"
+    assert _device(hass, SOLAR).name == "Hill"
+    from homeassistant.exceptions import ServiceValidationError
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "add_node", {"node": "nope"}, blocking=True)
+    await _stop(hass, config_entry)
+
+
+async def test_a_name_changed_in_home_assistant_is_never_written(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    registry = dr.async_get(hass)
+    registry.async_update_device(_device(hass, NODE).id, name_by_user="Kitchen")
+    _alive(hub, sequence=6, name="SE-JKP-RENAMED")
+    broker.peer_writes(book.merge(broker.server_book(), doc({SOLAR: {"added": 1, "removed": None, "f": {}}})),
+                       hub.book_counter + 1)
+    await _settle(hass)
+    assert "Kitchen" not in json.dumps(broker.server_book())
+    assert broker.server_book()["nodes"][NODE]["f"]["name"][0] == "SE-JKP-RENAMED"
+    assert _device(hass, NODE).name_by_user == "Kitchen"
+    await _stop(hass, config_entry)
+
+
+async def test_a_stale_or_foreign_book_changes_nothing(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    broker.peer_writes(doc({SOLAR: {"added": 1, "removed": None, "f": {}}}), 2_000_000_000)
+    await hass.async_block_till_done()
+    before = json.loads(json.dumps(hub.book_doc))
+    broker.deliver(hub.book_topic, book.seal_book(OWNER_SEED, doc({NODE: {"added": 1, "removed": None, "f": {}}}), 5))
+    broker.deliver(hub.book_topic, book.seal_book(OTHER_SEED, doc({NODE: {"added": 1, "removed": None, "f": {}}}),
+                                                  2_000_000_001))
+    broker.deliver(hub.book_topic, "junk")
+    await hass.async_block_till_done()
+    assert hub.book_doc == before
+    await _stop(hass, config_entry)
+
+
+async def test_switching_it_off_clears_the_server_copy(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    assert broker.retained[hub.book_topic]
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "book"})
+    assert result["step_id"] == "book"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_BOOK: False})
+    assert result["step_id"] == "book_off" and broker.retained[hub.book_topic]  # asks first
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert broker.retained[hub.book_topic] == ""  # the empty retained message
+    assert mqtt_client.unsubscribe.call_args.args[0] == hub.book_topic
+    assert config_entry.options[CONF_BOOK] is False and config_entry.state is ConfigEntryState.LOADED
+    off = config_entry.runtime_data
+    assert off is not hub and not off.book_on
+    mqtt_client.subscribe.reset_mock()
+    off._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
+    await hass.async_block_till_done()
+    assert off.book_topic not in [c.args[0] for c in mqtt_client.subscribe.call_args_list]
+    mqtt_client.publish.side_effect = Broker(hass, off).publish
+    _alive(off, sequence=8, version="lou-23")
+    await _settle(hass)
+    assert broker.retained[off.book_topic] == "" and await off.book_flush() == "off"
+    await _stop(hass, config_entry)
+
+
+async def test_a_new_key_writes_the_book_under_its_new_id(hass, mqtt_client, file_upload_ready, hass_storage):
+    """After a key replacement the entry reloads with the new seed: the kept book is written on
+    the new ID, where nothing was."""
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    from custom_components.meshcore_homeassistant.const import CONF_PUBLIC_KEY, CONF_SEED
+
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=keys.public_key_hex(OTHER_SEED),
+                            data={CONF_SEED: OTHER_SEED, CONF_PUBLIC_KEY: keys.public_key_hex(OTHER_SEED)})
+    entry.add_to_hass(hass)
+    old_id = book.book_ids(OWNER_SEED)[0]
+    kept = doc({SOLAR: {"added": 1795000000, "removed": None, "f": {"name": ["Meadow", 1795000000]}}}, by="ha")
+    hass_storage[f"{DOMAIN}.{entry.entry_id}.book"] = {
+        "version": 1, "key": f"{DOMAIN}.{entry.entry_id}.book",
+        "data": {"doc": kept, "counter": 1796000000, "last_write": 0, "id": old_id, "notice": True},
+    }
+    hub, broker = await _start(hass, entry, mqtt_client)
+    await _settle(hass)
+    new_id = book.book_ids(OTHER_SEED)[0]
+    assert hub.book_topic == "mcc/book/" + new_id != "mcc/book/" + old_id
+    assert [t for t, _ in broker.books] == ["mcc/book/" + new_id]
+    _, written = book.open_book(OTHER_SEED, new_id, broker.retained["mcc/book/" + new_id])
+    assert written["nodes"][SOLAR]["f"]["name"] == ["Meadow", 1795000000]
+    assert _device(hass, SOLAR).name == "Meadow"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_the_merged_book_is_kept_in_a_store(hass, config_entry, mqtt_client, file_upload_ready, hass_storage):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    broker.peer_writes(doc({SOLAR: {"added": 1, "removed": None, "f": {"name": ["Meadow", 1]}}}), 1796000000)
+    await _settle(hass, 5)
+    data = hass_storage[f"{DOMAIN}.{config_entry.entry_id}.book"]["data"]
+    assert data["doc"]["nodes"][SOLAR]["f"]["name"] == ["Meadow", 1] and data["counter"] >= 1796000000
+    assert OWNER_SEED.lower() not in json.dumps(data).lower()
+    await _stop(hass, config_entry)
+
+
+def test_the_hub_reads_only_its_exact_topic():
+    hub = LouHub(None, "entry", OWNER_SEED, "00" * 32)
+    assert hub.book_topic == VEC["keys"]["topic"] and "+" not in hub.book_topic

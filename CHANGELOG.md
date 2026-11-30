@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- The owner's node book (W-42): Home Assistant reads and writes the sealed node list on the
+  command server as a full peer of mccontrol, on its exact `mcc/book/<ID>` only, and stays
+  subscribed. A node in the book but not heard yet is a device (unavailable, with its name and
+  version); a node removed in the book is hidden, also when its alive message opens; removing a
+  device here writes a removal; `add_node` adds one by key. It writes the name, version and
+  mesh-only state it learns from alive messages and announces, at most once a minute, never a
+  name changed in Home Assistant. An option switches it off, which clears the server's copy.
+- The spec is mccontrol-spec 52033ac (the book vectors; an invented name in a command example).
+
 ## 0.3.0-beta.3
 
 - The spec is mccontrol-spec 51a44e4: a whole `time <epoch>` (ten digits, at or after
