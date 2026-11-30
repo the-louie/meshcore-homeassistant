@@ -1,0 +1,86 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Dina lou-noder",
+        "description": "Ladda upp nyckelfilen du sparade från mccontrol (på dess nyckelsida, eller med `mccontrol key export`) och skriv dess lösenfras. En fil med bara nyckelns 64 hextecken behöver ingen lösenfras.\n\nHome Assistant sparar sedan den öppnade nyckeln i integrationens inställningar. **Den som får tag i en säkerhetskopia av Home Assistant, eller dess konfigurationsmapp, får en nyckel som kan styra dina noder.** Förvara säkerhetskopiorna lika säkert som nyckelfilen. Integrationen själv läser bara: den skickar aldrig ett kommando och sänder aldrig.\n\nDen läser från {broker}. Varje nod vars meddelande öppnas med din nyckel blir en enhet, även noder som hittas senare.",
+        "data": {
+          "key_file": "Nyckelfil",
+          "passphrase": "Lösenfras"
+        },
+        "data_description": {
+          "key_file": "Den .json-fil mccontrol sparade, eller en fil med nyckelns 64 hextecken.",
+          "passphrase": "Lösenfrasen du valde när du sparade nyckelfilen."
+        }
+      }
+    },
+    "error": {
+      "not_a_key": "Filen är ingen nyckelfil från mccontrol, eller så är den skadad.",
+      "wrong_passphrase": "Lösenfrasen är fel, eller så har filen ändrats.",
+      "upload_failed": "Filen kunde inte läsas. Ladda upp den igen."
+    },
+    "abort": {
+      "already_configured": "Den här nyckeln är redan inlagd."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Batteri",
+        "description": "Välj den nod vars batterityp du vill ställa in.",
+        "data": {
+          "node": "Nod"
+        }
+      },
+      "chemistry": {
+        "title": "Batteri i {node}",
+        "description": "Batteriets procent uppskattas från cellspänningen med urladdningskurvan för batteritypen. Välj Inget för en nod på nätström eller med ett batteri du inte vill se i procent: spänningen finns kvar.",
+        "data": {
+          "chemistry": "Batterityp"
+        }
+      }
+    },
+    "abort": {
+      "no_nodes": "Ingen nod har hittats ännu. Vänta tills en nods meddelande har lästs och försök sedan igen."
+    }
+  },
+  "selector": {
+    "chemistry": {
+      "options": {
+        "li_ion": "Li-jon (4,20 V full, 3,30 V tom)",
+        "lifepo4": "LiFePO4 (3,40 V full, 2,50 V tom)",
+        "none": "Inget (ingen procent)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_voltage": {
+        "name": "Batterispänning"
+      },
+      "uptime": {
+        "name": "Drifttid"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "last_heard": {
+        "name": "Senast hörd"
+      },
+      "observer": {
+        "name": "Hörd av Observer"
+      },
+      "snr": {
+        "name": "SNR hos Observern"
+      },
+      "hops": {
+        "name": "Hopp till Observern"
+      }
+    },
+    "binary_sensor": {
+      "clock_set": {
+        "name": "Klockan ställd"
+      }
+    }
+  }
+}

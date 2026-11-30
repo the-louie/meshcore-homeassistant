@@ -1,0 +1,311 @@
+"""Opening what a lou node seals to its owner: the alive message and the announce in the
+shared node store (mccontrol-spec `docs/protocol.md` 12.1 to 12.8).
+
+From mccontrol-cli `mccontrol/mcc3.py` (derive, open_alive, malive_key, owner_tag,
+open_announce, announce_is_for, announce_signature_ok, open_node_entry, node_entry_key,
+node_from_topic) and `mccontrol/plane.py` (open_alive, open_node, newer).
+
+    S        X25519(owner command key, node identity)
+    K_alive  HKDF-SHA256(S, salt empty, "mcc3/alive/"  + KEY)   alive messages
+    K_malive HKDF-SHA256(S, salt empty, "mcc3/malive/" + KEY)   announces
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import struct
+
+from Crypto.Cipher import ChaCha20_Poly1305
+from Crypto.Hash import SHA256
+from Crypto.Protocol.KDF import HKDF
+from Crypto.Signature import eddsa
+
+from . import keys
+
+TOPIC_ROOT = "mcc/"
+ALIVE_FILTER = f"{TOPIC_ROOT}alive/+"
+NODE_FILTER = f"{TOPIC_ROOT}node/+"
+
+INFO_ALIVE = "mcc3/alive/"
+INFO_MALIVE = "mcc3/malive/"
+OWN_LABEL = b"mcc3/own|"
+ANN_LABEL = b"mcc3/ann|"
+
+KIND_ALIVE, KIND_ANNOUNCE, KIND_NODE = 0x41, 0x4D, 0x4E  # "A", "M", "N"
+NONCE_LEN, TAG_LEN, SIG_LEN = 12, 16, 64
+ALIVE_PLAIN = 160
+ALIVE_SIZE = 1 + NONCE_LEN + ALIVE_PLAIN + TAG_LEN  # 189
+ALIVE_FLAG_CLOCK = 0x08
+ALIVE_FLAG_RELAY = 0x10
+ALIVE_FIELDS = ("boot", "sequence", "uptime", "clock", "last_counter", "interval")
+
+ANNOUNCE_SIZE, ANNOUNCE_SEALED, ANNOUNCE_TAG = 101, 47, 8
+ANNOUNCE_SIGNED_SIZE = ANNOUNCE_SIZE + SIG_LEN  # 165
+ANNOUNCE_MAX_VERSION, ANNOUNCE_MAX_NAME = 14, 16
+NODE_CATCHER_SIZE = 40
+NODE_HEAD = ANNOUNCE_SIGNED_SIZE + 1  # kind, announce bytes 1..164, count
+VIA_ZERO_HOP, VIA_DIRECT, VIA_FLOOD = 0, 1, 2
+
+
+class Refused(ValueError):
+    """A message did not open. `.outcome` is the firmware's name for why."""
+
+    def __init__(self, outcome: str) -> None:
+        super().__init__(outcome)
+        self.outcome = outcome
+
+
+def _u32(value: int) -> bytes:
+    return struct.pack("<I", value)
+
+
+def _aead(key: bytes, nonce: bytes, aad: bytes):
+    cipher = ChaCha20_Poly1305.new(key=key, nonce=nonce)
+    cipher.update(aad)
+    return cipher
+
+
+def _unb64(payload) -> bytes:
+    try:
+        return keys.unb64(payload)
+    except ValueError:
+        raise Refused("bad-fields") from None
+
+
+def _hkdf(secret: bytes, info: str, node_key_hex: str) -> bytes:
+    node = keys.node_key(node_key_hex)
+    if node is None:
+        raise Refused("bad-fields")
+    return HKDF(secret, 32, b"", SHA256, context=(info + node).encode("ascii"))
+
+
+def alive_key(secret: bytes, node_key_hex: str) -> bytes:
+    return _hkdf(secret, INFO_ALIVE, node_key_hex)
+
+
+def malive_key(secret: bytes, node_key_hex: str) -> bytes:
+    return _hkdf(secret, INFO_MALIVE, node_key_hex)
+
+
+# -- topics ----------------------------------------------------------------------------------
+
+
+def _topic_key(topic: str, kind: str) -> str | None:
+    parts = (topic or "").split("/")
+    if len(parts) != 3 or parts[0] + "/" != TOPIC_ROOT or parts[1] != kind:
+        return None
+    if parts[2] != parts[2].upper():
+        return None
+    return keys.node_key(parts[2])
+
+
+def alive_topic_key(topic: str) -> str | None:
+    """The node KEY of `mcc/alive/<KEY>`, else None."""
+    return _topic_key(topic, "alive")
+
+
+def node_entry_key(topic: str) -> str | None:
+    """The node KEY of `mcc/node/<KEY>`, else None."""
+    return _topic_key(topic, "node")
+
+
+# -- alive (mcc/alive/<KEY>, retained) -------------------------------------------------------
+
+
+def open_alive_fields(key: bytes, payload) -> dict:
+    """The fields of an alive message that opens under K_alive `key`, or Refused."""
+    raw = _unb64(payload)
+    if len(raw) != ALIVE_SIZE or raw[0] != KIND_ALIVE:
+        raise Refused("bad-fields")
+    header, body, tag = raw[:13], raw[13:-TAG_LEN], raw[-TAG_LEN:]
+    try:
+        p = _aead(key, header[1:], header).decrypt_and_verify(body, tag)
+    except ValueError:
+        raise Refused("sig-invalid") from None
+    out = dict(zip(ALIVE_FIELDS, struct.unpack_from("<IIIIII", p, 0)))
+    out.update(
+        flags=p[24],
+        mesh=p[25],
+        fingerprint=p[26:30].hex().upper(),
+        via=p[30],
+        relay=bool(p[24] & ALIVE_FLAG_RELAY),
+    )
+    at = 32
+    for name in ("version", "region", "name"):
+        n = p[at]
+        if at + 1 + n > ALIVE_PLAIN:
+            raise Refused("bad-fields")
+        out[name] = p[at + 1 : at + 1 + n].decode("utf-8", "replace")
+        at += 1 + n
+    return out
+
+
+# -- the announce and the shared node store (lou-21) ----------------------------------------
+
+
+def owner_tag(command_key_hex: str, node_key_hex: str, boot: int, sequence: int) -> bytes:
+    """The four bytes that say an announce is for this command key."""
+    return hashlib.sha256(
+        OWN_LABEL
+        + bytes.fromhex(command_key_hex)
+        + bytes.fromhex(node_key_hex)
+        + _u32(boot)
+        + _u32(sequence)
+    ).digest()[:4]
+
+
+def _announce_nonce(boot: int, sequence: int) -> bytes:
+    return bytes(4) + _u32(boot) + _u32(sequence)
+
+
+def is_announce(raw: bytes) -> bool:
+    return len(raw) == ANNOUNCE_SIGNED_SIZE and raw[33] == KIND_ANNOUNCE
+
+
+def announce_is_for(command_key_hex: str, raw: bytes) -> bool:
+    """Is the announce's owner tag this command key's? One SHA-256, no X25519."""
+    raw = bytes(raw)
+    if not is_announce(raw):
+        return False
+    boot, sequence = struct.unpack_from("<II", raw, 38)
+    return hmac.compare_digest(raw[34:38], owner_tag(command_key_hex, raw[1:33].hex(), boot, sequence))
+
+
+def announce_signature_ok(raw: bytes) -> bool:
+    """The node's own Ed25519 signature over "mcc3/ann|" and bytes 1..100."""
+    raw = bytes(raw)
+    if not is_announce(raw):
+        return False
+    try:
+        key = eddsa.import_public_key(raw[1:33])
+        eddsa.new(key, "rfc8032").verify(ANN_LABEL + raw[1:ANNOUNCE_SIZE], raw[ANNOUNCE_SIZE:])
+        return True
+    except ValueError:
+        return False
+
+
+def open_announce(key: bytes, command_key_hex: str, payload: bytes) -> dict:
+    """The fields of an announce (`node_key` too), or Refused: `not-announce`, `other-owner`,
+    `does-not-open` (the 8-byte tag is made again here and compared), `bad-fields`."""
+    raw = bytes(payload)
+    if len(raw) not in (ANNOUNCE_SIZE, ANNOUNCE_SIGNED_SIZE) or raw[33] != KIND_ANNOUNCE:
+        raise Refused("not-announce")
+    node = raw[1:33].hex().upper()
+    boot, sequence = struct.unpack_from("<II", raw, 38)
+    if not hmac.compare_digest(raw[34:38], owner_tag(command_key_hex, node, boot, sequence)):
+        raise Refused("other-owner")
+    nonce, aad, body = _announce_nonce(boot, sequence), raw[1:46], raw[46 : 46 + ANNOUNCE_SEALED]
+    p = _aead(key, nonce, aad).decrypt(body)
+    _again, tag = _aead(key, nonce, aad).encrypt_and_digest(p)
+    if not hmac.compare_digest(tag[:ANNOUNCE_TAG], raw[46 + ANNOUNCE_SEALED : ANNOUNCE_SIZE]):
+        raise Refused("does-not-open")
+    out = {"node_key": node, "boot": boot, "sequence": sequence}
+    out.update(
+        zip(("uptime", "clock", "last_counter", "flags", "battery_mv"), struct.unpack_from("<IIIBH", p, 0))
+    )
+    at = 15
+    for name, limit in (("version", ANNOUNCE_MAX_VERSION), ("name", ANNOUNCE_MAX_NAME)):
+        n = p[at]
+        if n > limit or at + 1 + n > ANNOUNCE_SEALED:
+            raise Refused("bad-fields")
+        out[name] = p[at + 1 : at + 1 + n].decode("utf-8", "replace")
+        at += 1 + n
+    return out
+
+
+def open_signed_announce(key: bytes, command_key_hex: str, payload: bytes) -> dict:
+    """A signed announce in the spec's order: size and kind, owner tag, signature, seal."""
+    raw = bytes(payload)
+    if not is_announce(raw):
+        raise Refused("not-announce")
+    if not announce_is_for(command_key_hex, raw):
+        raise Refused("other-owner")
+    if not announce_signature_ok(raw):
+        raise Refused("bad-signature")
+    return open_announce(key, command_key_hex, raw)
+
+
+def open_node_entry(payload) -> dict:
+    """What a store entry says, unchecked: `{node_key, boot, sequence, announce (165 bytes,
+    byte 0 rebuilt), report, catchers}`, or Refused("bad-fields")."""
+    raw = _unb64(payload)
+    if len(raw) < NODE_HEAD or raw[0] != KIND_NODE:
+        raise Refused("bad-fields")
+    count = raw[NODE_HEAD - 1]
+    if len(raw) != NODE_HEAD + count * NODE_CATCHER_SIZE:
+        raise Refused("bad-fields")
+    announce = raw[1:2] + raw[1:ANNOUNCE_SIGNED_SIZE]
+    if not is_announce(announce):
+        raise Refused("bad-fields")
+    catchers = []
+    for i in range(count):
+        at = NODE_HEAD + i * NODE_CATCHER_SIZE
+        arrival, snr, hops, via, lst = struct.unpack_from("<IbBBB", raw, at + 32)
+        catchers.append(
+            {"key": raw[at : at + 32].hex().upper(), "arrival": arrival, "snr": snr, "hops": hops, "via": via, "list": lst}
+        )
+    boot, sequence = struct.unpack_from("<II", announce, 38)
+    return {
+        "node_key": announce[1:33].hex().upper(),
+        "boot": boot,
+        "sequence": sequence,
+        "announce": announce,
+        "report": announce[ANNOUNCE_SIZE : ANNOUNCE_SIZE + 4].hex().upper(),
+        "catchers": catchers,
+    }
+
+
+# -- the owner's side, with a cache of S per node key (plane.py) -----------------------------
+
+
+class Opener:
+    """Opens alive messages and store entries with one owner's command seed. `cache` maps a
+    node KEY to S, computed once (~ms of X25519) and reused (~10 us an open after)."""
+
+    def __init__(self, seed_hex: str) -> None:
+        self._seed = seed_hex
+        self.public_key = keys.public_key_hex(seed_hex)
+        self.cache: dict[str, bytes] = {}
+
+    def _secret(self, key: str) -> bytes:
+        secret = self.cache.get(key)
+        if secret is None:
+            secret = self.cache[key] = keys.shared_secret(self._seed, key)
+        return secret
+
+    def alive(self, key: str, payload) -> tuple[str, dict | None]:
+        """`("ours", fields)`, `("empty", None)` for the will, `("foreign", None)` otherwise."""
+        if not payload:
+            return "empty", None
+        try:
+            return "ours", open_alive_fields(alive_key(self._secret(key), key), payload)
+        except Refused:
+            return "foreign", None
+
+    def node(self, topic_key: str, payload) -> dict | None:
+        """One store entry, checked in the spec's order (owner tag, signature, seal): the
+        announce's fields with `report` and `catchers`, or None when it is not ours or not valid."""
+        try:
+            entry = open_node_entry(payload)
+        except Refused:
+            return None
+        if entry["node_key"] != topic_key:
+            return None
+        if not announce_is_for(self.public_key, entry["announce"]):
+            return None
+        if not announce_signature_ok(entry["announce"]):
+            return None
+        node = entry["node_key"]
+        try:
+            fields = open_announce(malive_key(self._secret(node), node), self.public_key, entry["announce"])
+        except Refused:
+            return None
+        return dict(fields, report=entry["report"], catchers=entry["catchers"])
+
+
+def newer(fields: dict, than: dict | None) -> bool:
+    """A higher (boot, sequence) replaces a lower one; a lower one is a stale copy."""
+    if not than:
+        return True
+    return (fields["boot"], fields["sequence"]) > (than.get("boot", -1), than.get("sequence", -1))

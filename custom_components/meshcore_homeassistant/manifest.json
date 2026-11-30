@@ -1,0 +1,13 @@
+{
+  "domain": "meshcore_homeassistant",
+  "name": "MeshCore lou nodes",
+  "codeowners": ["@the-louie"],
+  "config_flow": true,
+  "dependencies": ["file_upload"],
+  "documentation": "https://github.com/the-louie/meshcore-homeassistant",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/the-louie/meshcore-homeassistant/issues",
+  "requirements": ["paho-mqtt==2.1.0", "pycryptodome==3.23.0"],
+  "version": "0.1.0-beta.1"
+}
