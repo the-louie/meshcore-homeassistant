@@ -239,7 +239,7 @@ async def test_the_action_returns_a_refusal(hass, config_entry, mqtt_client, fil
 
 
 @pytest.mark.parametrize("command", ["advert now", "alert x", "set prv.key 00", "erase", "set cmd off", "get wifi.pwd",
-                                     "time 1900000000", "set freq 869.6", "a|b", "", "floodscan"])
+                                     "time 123", "set freq 869.6", "a|b", "", "floodscan"])
 async def test_the_deny_list_refuses_before_anything_is_sealed_or_sent(
     hass, config_entry, mqtt_client, file_upload_ready, hass_storage, command
 ):

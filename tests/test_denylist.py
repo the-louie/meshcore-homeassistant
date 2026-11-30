@@ -24,7 +24,7 @@ def test_the_spec_files_are_the_specs_unchanged():
     for name, digest in pinned.items():
         assert hashlib.sha256((SPEC / name).read_bytes()).hexdigest() == digest, name
     assert {p.name for p in SPEC.iterdir() if p.is_file()} == set(pinned) | {"MANIFEST.sha256", "SOURCE"}
-    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 0f1b52d")
+    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 51a44e4")
 
 
 def test_the_tuning_writes_and_every_harmless_read_travel():
@@ -61,7 +61,7 @@ def test_the_tuning_writes_and_every_harmless_read_travel():
         "set extra.sf 1": "radio", "set dutycycle 10": "radio", "tempradio 869 62.5 8 8": "radio",
         "alert test": "transmission",
         "set advert.interval 1": "airtime", "set flood.advert.interval 1": "airtime",
-        "time 1900000000": "clock", "log": "serial", "stats-core": "serial", "stats-radio-diag": "serial",
+        "time 123": "clock", "time 1735689599": "clock", "time 17956000000": "clock", "log": "serial", "stats-core": "serial", "stats-radio-diag": "serial",
         "SET PRV.KEY 00": "identity", "  set   wifi.pwd   x ": "credential",
     }.items(),
 )
@@ -114,3 +114,12 @@ def test_reply_parsing():
     assert commands.parse_neighbours("4AC61A7F:120:-22\nfd700369:5:40") == [
         {"node": "4AC61A7F", "secs_ago": 120, "snr": -5.5}, {"node": "FD700369", "secs_ago": 5, "snr": 10.0}]
     assert commands.parse_neighbours("-none-") == []
+
+
+@pytest.mark.parametrize(
+    ("command", "admitted"),
+    [("time 1795000000", True), ("time 1735689600", True), ("time 123", False),
+     ("filter add 0680", True), ("filter", True), ("advert", True), ("set radio 869.6,62.5,8,8", False)],
+)
+def test_the_spec_51a44e4_admissions(command, admitted):
+    assert (denylist.refusal(command) is None) is admitted, (command, denylist.refusal(command))

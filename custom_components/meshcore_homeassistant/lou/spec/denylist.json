@@ -353,6 +353,10 @@
   {
    "text": "advert.zerohop",
    "exact": true
+  },
+  {
+   "text": "filter",
+   "exact": false
   }
  ],
  "broadcast_refused": [
@@ -373,7 +377,8 @@
    "set mqtt.cmd on"
   ],
   "clock_step_pattern": "^time [0-9]{10}$",
-  "clock_step_rule": "a command that matches clock_step_pattern whole (as typed, not squashed) travels the mesh road, on a mesh-only node too: lou-20 and later step a clock that is behind to it, when the time is at or before the command's expiry by an hour at most",
+  "clock_step_floor": 1735689600,
+  "clock_step_rule": "a command that matches clock_step_pattern whole (as typed, not squashed) with a time of at least clock_step_floor travels the mesh road, on a mesh-only node too: lou-20 and later step a clock that is behind to it, when the time is at or before the command's expiry by an hour at most; from lou-21 it travels over MQTT too and sets the clock either way",
   "needs_uplink": [
    "ota check",
    "ota update",

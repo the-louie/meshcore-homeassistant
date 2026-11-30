@@ -272,6 +272,62 @@
    "read": true
   },
   {
+   "text": "get cutoff",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
+   "text": "get watchdog",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
+   "text": "get advert.spread",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
+   "text": "get advert.limit",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
+   "text": "get clock.mesh",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
+   "text": "get retx",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
+   "text": "filter",
+   "group": "reads",
+   "kind": "none",
+   "choices": [],
+   "examples": [],
+   "read": true
+  },
+  {
    "text": "get",
    "group": "reads",
    "kind": "text",
@@ -602,6 +658,166 @@
     "0",
     "1"
    ],
+   "examples": [],
+   "read": false
+  },
+  {
+   "text": "set cutoff",
+   "group": "tuning",
+   "kind": "choice",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "examples": [],
+   "read": false
+  },
+  {
+   "text": "set cutoff.stop",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "3400",
+    "2900"
+   ],
+   "read": false
+  },
+  {
+   "text": "set cutoff.resume",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "3700",
+    "3300"
+   ],
+   "read": false
+  },
+  {
+   "text": "set watchdog",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "30",
+    "0"
+   ],
+   "read": false
+  },
+  {
+   "text": "set advert.spread",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "60",
+    "0"
+   ],
+   "read": false
+  },
+  {
+   "text": "set advert.limit",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "2",
+    "0"
+   ],
+   "read": false
+  },
+  {
+   "text": "set clock.mesh",
+   "group": "node",
+   "kind": "choice",
+   "choices": [
+    "on",
+    "off"
+   ],
+   "examples": [],
+   "read": false
+  },
+  {
+   "text": "set retx.dups",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "0",
+    "3"
+   ],
+   "read": false
+  },
+  {
+   "text": "set retx.stretch",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "0",
+    "20"
+   ],
+   "read": false
+  },
+  {
+   "text": "set retx.window",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "60",
+    "300"
+   ],
+   "read": false
+  },
+  {
+   "text": "filter add",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "type=advert hops>3",
+    "unscoped reserve=300",
+    "from=4AC6"
+   ],
+   "read": false
+  },
+  {
+   "text": "filter on",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "1"
+   ],
+   "read": false
+  },
+  {
+   "text": "filter dry",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "1"
+   ],
+   "read": false
+  },
+  {
+   "text": "filter del",
+   "group": "tuning",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "1"
+   ],
+   "read": false
+  },
+  {
+   "text": "filter clear",
+   "group": "tuning",
+   "kind": "none",
+   "choices": [],
    "examples": [],
    "read": false
   },
