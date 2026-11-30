@@ -79,3 +79,44 @@ def announce_entry(owner_seed: str, node_seed: str, fields: dict, catchers=()) -
 
 def alive_payload(owner_seed: str, node_key_hex: str, fields: dict, nonce: bytes = bytes(12)) -> str:
     return seal_alive(mcc3.alive_key(keys.shared_secret(owner_seed, node_key_hex), node_key_hex), fields, nonce)
+
+
+# -- the node's side of a command (mccontrol-cli `mcc3.open_command`, `mcc3.seal_result`) ----
+
+
+def node_cmd_key(node_seed: str, command_key_hex: str) -> bytes:
+    """K_cmd from the node's side: its identity seed and the owner's command key."""
+    node = keys.public_key_hex(node_seed)
+    return mcc3.cmd_key(keys.shared_secret(node_seed, command_key_hex), node)
+
+
+def open_command(node_seed: str, command_key_hex: str, payload) -> dict:
+    """What the node does before its policy checks: open the seal, verify the signature over
+    its own key and the MQTT road. `{counter, expiry, rid, command}`, or Refused."""
+    raw = keys.unb64(payload)
+    if len(raw) not in mcc3.COMMAND_SIZES or raw[0] != mcc3.KIND_COMMAND or raw[1] != 0:
+        raise mcc3.Refused("bad-fields")
+    header, body, tag = raw[:14], raw[14:-16], raw[-16:]
+    try:
+        plain = mcc3._aead(node_cmd_key(node_seed, command_key_hex), header[2:], header).decrypt_and_verify(body, tag)
+    except ValueError:
+        raise mcc3.Refused("sig-invalid") from None
+    counter, expiry = struct.unpack_from("<II", plain, 0)
+    rid, sig, data = plain[8:24], plain[24:88], plain[88:].rstrip(b"\0")
+    node = keys.public_key_hex(node_seed)
+    try:
+        eddsa.new(eddsa.import_public_key(bytes.fromhex(command_key_hex)), "rfc8032").verify(
+            mcc3.signed_bytes(node, mcc3.ROAD_MQTT, 0, counter, expiry, rid, data), sig
+        )
+    except ValueError:
+        raise mcc3.Refused("sig-invalid") from None
+    return {"counter": counter, "expiry": expiry, "rid": rid, "command": data.decode("utf-8")}
+
+
+def seal_result(k_cmd: bytes, counter: int, code: int, clock: int, command: str, reply: str, nonce: bytes = bytes(12)) -> str:
+    cmd = command.encode("utf-8")
+    body = struct.pack("<IBIB", counter, code, clock, len(cmd)) + cmd + reply.encode("utf-8")
+    size = next(p for p in mcc3.RESULT_PADS if len(body) <= p)
+    header = bytes([mcc3.KIND_RESULT]) + nonce
+    sealed, tag = mcc3._aead(k_cmd, nonce, header).encrypt_and_digest(_pad(body, size))
+    return keys.b64(header + sealed + tag)

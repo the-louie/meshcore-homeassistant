@@ -138,9 +138,9 @@ async def test_newer_replaces_older_and_alive_wins_over_announce(hass):
     assert h.nodes[NODE].source == SOURCE_ALIVE
 
 
-async def test_the_client_only_subscribes(hass, mqtt_client):
-    """Read-only: the connection subscribes to the two reading filters and publishes nothing,
-    with a token made from the throwaway login key, never the owner's."""
+async def test_the_client_subscribes_and_publishes_nothing_by_itself(hass, mqtt_client):
+    """The connection subscribes to the two reading filters and its own reply topic, and
+    publishes nothing unasked, with a token made from the throwaway login key, never the owner's."""
     login = "11" * 32
     h = LouHub(hass, "entry", OWNER_SEED, login)
     await h.async_start()
@@ -150,7 +150,9 @@ async def test_the_client_only_subscribes(hass, mqtt_client):
     assert keys.public_key_hex(OWNER_SEED) not in user + password
     h._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
     topics = [c.args[0] for c in mqtt_client.subscribe.call_args_list]
-    assert topics == ["mcc/alive/+", "mcc/node/+"]
+    assert topics == ["mcc/alive/+", "mcc/node/+", h.reply_topic]
+    assert h.reply_topic.startswith("mcc/r/") and len(h.reply_topic) == 6 + 32
+    assert h.connected
     h._on_pre_connect(mqtt_client, None)  # a reconnect gets a fresh token
     assert mqtt_client.username_pw_set.call_count == 2
     await h.async_stop()

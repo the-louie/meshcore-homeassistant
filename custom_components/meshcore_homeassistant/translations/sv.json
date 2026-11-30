@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Dina lou-noder",
-        "description": "Ladda upp nyckelfilen du sparade från mccontrol (på dess nyckelsida, eller med `mccontrol key export`) och skriv dess lösenfras. En fil med bara nyckelns 64 hextecken behöver ingen lösenfras.\n\nHome Assistant sparar sedan den öppnade nyckeln i integrationens inställningar. **Den som får tag i en säkerhetskopia av Home Assistant, eller dess konfigurationsmapp, får en nyckel som kan styra dina noder.** Förvara säkerhetskopiorna lika säkert som nyckelfilen. Integrationen själv läser bara: den skickar aldrig ett kommando och sänder aldrig.\n\nDen läser från {broker}. Varje nod vars meddelande öppnas med din nyckel blir en enhet, även noder som hittas senare.",
+        "description": "Ladda upp nyckelfilen du sparade från mccontrol (på dess nyckelsida, eller med `mccontrol key export`) och skriv dess lösenfras. En fil med bara nyckelns 64 hextecken behöver ingen lösenfras.\n\nHome Assistant sparar sedan den öppnade nyckeln i integrationens inställningar. **Den som får tag i en säkerhetskopia av Home Assistant, eller dess konfigurationsmapp, får en nyckel som kan styra dina noder.** Förvara säkerhetskopiorna lika säkert som nyckelfilen. Med den kan integrationen styra dina noder med Wi-Fi: starta om dem, läsa batteri och räknare, slå på och av reläet, och köra varje kommando som spärrlistan släpper igenom från en automation. Den skickar aldrig ett kommando om du inte trycker på en knapp, slår om en brytare eller kör åtgärden.\n\nDen läser från {broker}. Varje nod vars meddelande öppnas med din nyckel blir en enhet, även noder som hittas senare.",
         "data": {
           "key_file": "Nyckelfil",
           "passphrase": "Lösenfras"
@@ -75,12 +75,77 @@
       },
       "hops": {
         "name": "Hopp till Observern"
+      },
+      "neighbours": {
+        "name": "Grannar"
+      },
+      "noise_floor": {
+        "name": "Brusnivå"
+      },
+      "packets_sent": {
+        "name": "Skickade paket"
+      },
+      "packets_received": {
+        "name": "Mottagna paket"
+      },
+      "receive_errors": {
+        "name": "Mottagningsfel"
+      },
+      "airtime_tx": {
+        "name": "Sändningstid"
+      },
+      "airtime_rx": {
+        "name": "Mottagningstid"
+      },
+      "last_command": {
+        "name": "Senaste kommando"
       }
     },
     "binary_sensor": {
       "clock_set": {
         "name": "Klockan ställd"
       }
+    },
+    "button": {
+      "read_battery": {
+        "name": "Läs batteriet nu"
+      },
+      "refresh": {
+        "name": "Uppdatera"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relä"
+      }
+    }
+  },
+  "services": {
+    "send_command": {
+      "name": "Skicka kommando",
+      "description": "Skickar ett kommando till en av dina noder med Wi-Fi, signerat och förseglat med din nyckel, och returnerar svaret. Ett kommando på spärrlistan (nycklar, inloggningsuppgifter, radion, position, sändningar, klockan, radering) nekas innan något skickas. Noden tar emot högst 50 kommandon i timmen.",
+      "fields": {
+        "device_id": {
+          "name": "Nod",
+          "description": "Nodens enhet."
+        },
+        "node": {
+          "name": "Nodnyckel",
+          "description": "Eller nodens publika nyckel, 64 hextecken."
+        },
+        "command": {
+          "name": "Kommando",
+          "description": "Kommandot som det skrivs i nodens konsol, till exempel get stats."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_a_node": {
+      "message": "{node} är inte en av dina noder."
+    },
+    "bad_node_key": {
+      "message": "{node} är ingen nodnyckel: en nyckel är 64 hextecken."
     }
   }
 }

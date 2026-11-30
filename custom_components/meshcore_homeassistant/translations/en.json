@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Your lou nodes",
-        "description": "Upload the key backup file you saved from mccontrol (on its Key page, or with `mccontrol key export`) and type its passphrase. A file holding only the 64 hex characters of the key needs no passphrase.\n\nHome Assistant then keeps the opened key in this integration's settings. **Anyone who gets a Home Assistant backup, or its configuration folder, gets a key that can command your nodes.** Keep your backups as safe as you keep the key file. The integration itself only reads: it never sends a command and never transmits.\n\nIt reads from {broker}. Every node whose message opens with your key becomes a device, also nodes found later.",
+        "description": "Upload the key backup file you saved from mccontrol (on its Key page, or with `mccontrol key export`) and type its passphrase. A file holding only the 64 hex characters of the key needs no passphrase.\n\nHome Assistant then keeps the opened key in this integration's settings. **Anyone who gets a Home Assistant backup, or its configuration folder, gets a key that can command your nodes.** Keep your backups as safe as you keep the key file. With it, the integration can command your nodes with Wi-Fi: reboot them, read their battery and counters, switch their relay, and run any command the deny list lets through from an automation. It never sends a command unless you press a button, flip a switch or run the action.\n\nIt reads from {broker}. Every node whose message opens with your key becomes a device, also nodes found later.",
         "data": {
           "key_file": "Key backup file",
           "passphrase": "Passphrase"
@@ -75,12 +75,77 @@
       },
       "hops": {
         "name": "Hops to the Observer"
+      },
+      "neighbours": {
+        "name": "Neighbours"
+      },
+      "noise_floor": {
+        "name": "Noise floor"
+      },
+      "packets_sent": {
+        "name": "Packets sent"
+      },
+      "packets_received": {
+        "name": "Packets received"
+      },
+      "receive_errors": {
+        "name": "Receive errors"
+      },
+      "airtime_tx": {
+        "name": "Airtime sending"
+      },
+      "airtime_rx": {
+        "name": "Airtime receiving"
+      },
+      "last_command": {
+        "name": "Last command"
       }
     },
     "binary_sensor": {
       "clock_set": {
         "name": "Clock set"
       }
+    },
+    "button": {
+      "read_battery": {
+        "name": "Read battery now"
+      },
+      "refresh": {
+        "name": "Refresh"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relay"
+      }
+    }
+  },
+  "services": {
+    "send_command": {
+      "name": "Send command",
+      "description": "Sends one command to one of your nodes with Wi-Fi, signed and sealed with your key, and returns its answer. A command on the deny list (keys, credentials, the radio, position, transmissions, the clock, erase) is refused before anything is sent. The node takes at most 50 commands an hour.",
+      "fields": {
+        "device_id": {
+          "name": "Node",
+          "description": "The node's device."
+        },
+        "node": {
+          "name": "Node key",
+          "description": "Or the node's public key, 64 hex characters."
+        },
+        "command": {
+          "name": "Command",
+          "description": "The command as typed on the node's console, for example get stats."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "not_a_node": {
+      "message": "{node} is not one of your nodes."
+    },
+    "bad_node_key": {
+      "message": "{node} is not a node key: a key is 64 hex characters."
     }
   }
 }

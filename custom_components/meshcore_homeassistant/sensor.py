@@ -1,5 +1,6 @@
 """Sensors of each owned node: battery, uptime, firmware, last heard, and for a node without
-Wi-Fi the Observer that caught its announce, the SNR and the hops."""
+Wi-Fi the Observer that caught its announce, the SNR and the hops. A node with Wi-Fi also has
+its counters and neighbours (filled by its Refresh button) and its last command."""
 
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from homeassistant.components.sensor import (
 from homeassistant.const import (
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
     UnitOfElectricPotential,
     UnitOfTime,
@@ -28,7 +30,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import LouConfigEntry
 from . import battery
-from .const import CONF_CHEMISTRY, DOMAIN, SIGNAL_NEW_NODE, SOURCE_ANNOUNCE
+from .const import CONF_CHEMISTRY, DOMAIN, SIGNAL_NEW_NODE, SOURCE_ALIVE, SOURCE_ANNOUNCE
 from .entity import LouEntity
 from .hub import LouHub, NodeState
 
@@ -125,6 +127,50 @@ SENSORS: tuple[LouSensorDescription, ...] = (
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class LouStatDescription(SensorEntityDescription):
+    """One value of the node's `get stats` or `neighbors` answer, as the last Refresh read it."""
+
+    stat: str
+
+
+def _stat(key: str, stat: str, **kw: Any) -> LouStatDescription:
+    return LouStatDescription(
+        key=key, translation_key=key, stat=stat, entity_category=EntityCategory.DIAGNOSTIC, **kw
+    )
+
+
+STATS: tuple[LouStatDescription, ...] = (
+    _stat("neighbours", "neighbours", state_class=SensorStateClass.MEASUREMENT),
+    _stat(
+        "noise_floor",
+        "noise_floor",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    _stat("packets_sent", "packets_sent", state_class=SensorStateClass.TOTAL_INCREASING),
+    _stat("packets_received", "packets_received", state_class=SensorStateClass.TOTAL_INCREASING),
+    _stat("receive_errors", "recv_errors", state_class=SensorStateClass.TOTAL_INCREASING),
+    _stat(
+        "airtime_tx",
+        "tx_air_secs",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    _stat(
+        "airtime_rx",
+        "rx_air_secs",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+)
+
+LAST_COMMAND = SensorEntityDescription(key="last_command", translation_key="last_command")
+
+
 def chemistry_of(entry: LouConfigEntry, key: str) -> str:
     return (entry.options.get(CONF_CHEMISTRY) or {}).get(key, battery.DEFAULT)
 
@@ -152,6 +198,10 @@ async def async_setup_entry(
                 continue
             added.add(unique_id)
             entities.append(LouSensor(hub, key, description, chemistry))
+        if node.source == SOURCE_ALIVE and f"{key}_{LAST_COMMAND.key}" not in added:
+            added.add(f"{key}_{LAST_COMMAND.key}")
+            entities.extend(LouStatSensor(hub, key, description) for description in STATS)
+            entities.append(LouLastCommandSensor(hub, key, LAST_COMMAND))
         if entities:
             async_add_entities(entities)
 
@@ -180,3 +230,34 @@ class LouSensor(LouEntity, SensorEntity):
         if self.entity_description.key == "observer" and node is not None and node.catcher is not None:
             return {"observer_key": node.catcher.key}
         return None
+
+
+class LouStatSensor(LouEntity, SensorEntity):
+    entity_description: LouStatDescription
+
+    @property
+    def native_value(self) -> int | None:
+        return self.hub.stats.get(self.key, {}).get(self.entity_description.stat)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        stats = self.hub.stats.get(self.key)
+        if not stats or self.entity_description.stat not in stats:
+            return None
+        if self.entity_description.stat == "neighbours":
+            return {"neighbours": stats.get("neighbour_list", [])}
+        return None
+
+
+class LouLastCommandSensor(LouEntity, SensorEntity):
+    """The last command sent to the node and what became of it; its history is the log."""
+
+    @property
+    def native_value(self) -> str | None:
+        result = self.hub.last_command.get(self.key)
+        return None if result is None else result.summary
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        result = self.hub.last_command.get(self.key)
+        return None if result is None else result.as_dict()
