@@ -19,7 +19,7 @@ learns the other's from the alive. It is stored before the command is sent.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import logging
 import threading
@@ -93,10 +93,9 @@ class CommandResult:
 class Commander:
     """Sends commands for one config entry, over its hub's connection."""
 
-    def __init__(self, hass: HomeAssistant, hub: LouHub, entry_id: str, seed_hex: str) -> None:
+    def __init__(self, hass: HomeAssistant, hub: LouHub, entry_id: str) -> None:
         self.hass = hass
         self.hub = hub
-        self._seed = seed_hex
         self._store: Store[dict[str, int]] = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry_id}.counters")
         self._counters: dict[str, int] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
@@ -142,29 +141,28 @@ class Commander:
             return str(exc)
         return None
 
-    async def send(self, key: str, command: str) -> CommandResult:
-        """Check, seal, publish and wait. Returns the result and records it as the node's last."""
+    async def send(self, key: str, command: str, signer: mcc3.Opener | None = None) -> CommandResult:
+        """Check, seal, publish and wait. Returns the result and records it as the node's last.
+        The command is signed by the key the node is on, or by `signer` (replace_key's new key)."""
         command = " ".join((command or "").split())
         why = self.check(key, command)
         if why is not None:
             return self._record(self._result(key, command, REFUSED, False, reason=why))
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:  # one at a time per node: a later counter must not arrive first
-            result = await self._send(key, command)
+            result = await self._send(key, command, signer or self.hub.signer(key))
         return self._record(result)
 
-    async def _send(self, key: str, command: str) -> CommandResult:
+    async def _send(self, key: str, command: str, signer: mcc3.Opener) -> CommandResult:
         now = time.time()
         if now < CLOCK_SET_AFTER:
             return self._result(key, command, REFUSED, False, reason="Home Assistant's clock is not set")
         if not self.hub.connected:
             return self._result(key, command, REFUSED, False, reason="not connected to the command broker")
-        k_cmd = self.hub.opener.cmd_key(key)
+        k_cmd = signer.cmd_key(key)
         counter = await self.next_counter(key, now)
         try:
-            payload = mcc3.seal_command(
-                self._seed, key, k_cmd, counter, int(now) + TTL_SECS, self.hub.rid, command
-            )
+            payload = signer.seal_command(key, counter, int(now) + TTL_SECS, self.hub.rid, command)
         except mcc3.SealError as exc:
             return self._result(key, command, REFUSED, False, reason=str(exc), counter=counter)
         future: asyncio.Future = self.hass.loop.create_future()
@@ -219,9 +217,13 @@ class Commander:
         node = self.hub.nodes.get(result.node)
         name = (node.name or node.short) if node is not None else result.node[:8]
         what = "was refused" if result.outcome == REFUSED else "got no answer"
+        reply = result.reply.strip()
+        why = result.reason
+        if reply and reply not in why:  # e.g. "Err - one remote advert per 30 minutes: the next in 12 min"
+            why = f"{why} The node said: {reply}" if why else reply
         persistent_notification.async_create(
             self.hass,
-            f"`{result.command}` to {name} {what}: {result.reason or result.reply}",
+            f"`{result.command}` to {name} {what}: {why}",
             title=f"MeshCore: {name}",
             notification_id=f"{DOMAIN}_{result.node}_{result.command}",
         )
@@ -245,8 +247,8 @@ class Commander:
         return result
 
     async def refresh(self, key: str) -> CommandResult:
-        """The node's counters (`get stats`), then its neighbours (`neighbors`); stops at the
-        first that is not answered."""
+        """The node's counters (`get stats`), its neighbours (`neighbors`) and its relay mode
+        (`get relay`); stops at the first that is not answered."""
         result = await self.press(key, commands.STATS)
         if not result.ok:
             return result
@@ -256,16 +258,36 @@ class Commander:
         if battery_mv:
             self.hub.update_node(key, battery_mv=battery_mv)
         result = await self.press(key, commands.NEIGHBOURS)
-        if result.ok:
-            neighbours = commands.parse_neighbours(result.reply)
-            self.hub.set_stats(key, {"neighbours": len(neighbours), "neighbour_list": neighbours})
+        if not result.ok:
+            return result
+        neighbours = commands.parse_neighbours(result.reply)
+        self.hub.set_stats(key, {"neighbours": len(neighbours), "neighbour_list": neighbours})
+        result = await self.press(key, commands.RELAY)
+        mode = commands.parse_relay_mode(result.reply) if result.ok else None
+        if mode is not None:
+            self._learn_relay(key, mode)
         return result
 
-    async def set_relay(self, key: str, on: bool) -> CommandResult:
-        result = await self.press(key, commands.RELAY_ON if on else commands.RELAY_OFF)
-        if result.ok and not result.reply.lower().lstrip("> ").startswith("err"):
-            self.hub.update_node(key, relay=on)
+    async def advert(self, key: str) -> CommandResult:
+        return await self.press(key, commands.ADVERT)
+
+    async def set_relay(self, key: str, mode: str) -> CommandResult:
+        """`set relay off|own|any`. A node that answers `Err` (lou-20 knows no `any`) is shown
+        as refused."""
+        result = await self.press(key, commands.set_relay(mode))
+        if not result.ok:
+            return result
+        if commands.is_error(result.reply):
+            result = self._record(replace(result, outcome=REFUSED, reason=result.reply.strip()))
+            self.notify(result)
+            return result
+        self._learn_relay(key, mode)
         return result
+
+    def _learn_relay(self, key: str, mode: str) -> None:
+        if mode != "off":
+            self.hub.relay_mode[key] = mode
+        self.hub.update_node(key, relay=mode != "off")
 
     # -- results (MQTT thread) -------------------------------------------------------------------
 

@@ -405,9 +405,18 @@ class Opener:
             secret = self.cache[key] = keys.shared_secret(self._seed, key)
         return secret
 
+    @property
+    def seed(self) -> str:
+        """The seed, for the config entry only: never logged or shown."""
+        return self._seed
+
     def cmd_key(self, key: str) -> bytes:
         """K_cmd for one node: what seals a command to it and opens its result."""
         return cmd_key(self._secret(key), key)
+
+    def seal_command(self, key: str, counter: int, expiry: int, rid: bytes, command: str) -> str:
+        """A command to node `key`, signed by this key and sealed under its K_cmd."""
+        return seal_command(self._seed, key, self.cmd_key(key), counter, expiry, rid, command)
 
     def alive(self, key: str, payload) -> tuple[str, dict | None]:
         """`("ours", fields)`, `("empty", None)` for the will, `("foreign", None)` otherwise."""

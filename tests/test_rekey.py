@@ -1,0 +1,334 @@
+"""replace_key: a new key, offered and confirmed on each node with Wi-Fi one at a time, verified
+by the node's new alive, stored with the old key kept for the nodes that did not move, and handed
+over as an mccontrol key backup file. The nodes are played here with the spec's test seeds; they
+follow protocol.md section 13 (the offer waits, a command of the waiting key takes over)."""
+
+from __future__ import annotations
+
+import base64
+from datetime import timedelta
+import functools
+import json
+import logging
+from pathlib import Path
+from types import SimpleNamespace
+import time
+from unittest.mock import patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.util import dt as dt_util
+import voluptuous as vol
+
+from custom_components.meshcore_homeassistant import rekey
+from custom_components.meshcore_homeassistant.const import CONF_OLD_KEYS, CONF_PUBLIC_KEY, CONF_SEED, DOMAIN
+from custom_components.meshcore_homeassistant.lou import keyfile, keys, mcc3
+
+from .conftest import OWNER, OWNER_SEED
+from .sealing import announce_entry, node_cmd_key, open_command, seal_alive, seal_result
+from .test_hub import ALIVE, ANNOUNCE, NODE, NODE_SEED, SOLAR, SOLAR_SEED
+from .test_sensor import _deliver, _entity, _msg, _setup
+
+NODE2_SEED = "D0D1D2D3D4D5D6D7D8D9DADBDCDDDEDFE0E1E2E3E4E5E6E7E8E9EAEBECEDEEEF"
+NODE2 = keys.public_key_hex(NODE2_SEED)
+PASSPHRASE = "korrekt häst batteri"
+NOTIFY = "custom_components.meshcore_homeassistant.rekey.persistent_notification.async_create"
+FAST_SEAL = functools.partial(keyfile.seal, iterations=1000)
+
+
+def alive_from_node(node_seed: str, owner_public: str, fields: dict) -> str:
+    """What the node publishes on mcc/alive/<KEY>: sealed to the key it is on, from its side."""
+    node = keys.public_key_hex(node_seed)
+    return seal_alive(mcc3.alive_key(keys.shared_secret(node_seed, owner_public), node), fields, bytes(12))
+
+
+class Node:
+    """One node with Wi-Fi as protocol.md section 13 has it. `rekey` (signed by the key in use)
+    answers OK and makes the new key wait; a command that does not open under the key in use is
+    tried under the waiting key, and if it is one, the waiting key takes over, the command runs,
+    its answer is sealed under the new keys and a new alive follows (unless `alive_after`
+    is False). `silent` lists commands that get no answer."""
+
+    def __init__(self, seed, owner=OWNER, name="node", silent=(), refuse=None, alive_after=True, lose_new=False):
+        self.seed, self.key, self.owner, self.name = seed, keys.public_key_hex(seed), owner, name
+        self.waiting = None
+        self.silent, self.refuse, self.alive_after = set(silent), dict(refuse or {}), alive_after
+        self.lose_new = lose_new  # what the new key signs never reaches the node
+        self.last_counter = 0
+        self.sequence = 5
+        self.heard: list[tuple[str, str]] = []  # (command, owner key that signed it)
+
+    def alive(self) -> str:
+        self.sequence += 1
+        return alive_from_node(self.seed, self.owner, dict(ALIVE, name=self.name, sequence=self.sequence))
+
+    def receive(self, hub, payload):
+        try:
+            got, signer = open_command(self.seed, self.owner, payload), self.owner
+        except mcc3.Refused:
+            if self.waiting is None or self.lose_new:
+                return  # not ours: silent, as the node is
+            try:
+                got, signer = open_command(self.seed, self.waiting, payload), self.waiting
+            except mcc3.Refused:
+                return
+            self.owner, self.waiting = self.waiting, None  # the takeover
+            took_over = True
+        else:
+            took_over = False
+        assert got["counter"] > self.last_counter and got["expiry"] > time.time()
+        self.last_counter = got["counter"]
+        command = got["command"]
+        self.heard.append((command, signer))
+        if took_over and self.alive_after:
+            alive = SimpleNamespace(topic=f"mcc/alive/{self.key}", payload=self.alive().encode(), retain=True)
+        else:
+            alive = None
+        if command in self.silent or command.split()[0] in self.silent:
+            if alive is not None:
+                hub._on_message(None, None, alive)
+            return
+        code, reply = self.refuse.get(command.split()[0], (0, "OK"))
+        if command.startswith("rekey ") and code == 0 and not reply.startswith("Err"):
+            raw = base64.urlsafe_b64decode(command[6:] + "=")
+            self.waiting = raw.hex().upper()
+            reply = "OK - the new key waits 60 minutes"
+        elif command == "ver":
+            reply = "lou-21"
+        answer = seal_result(node_cmd_key(self.seed, self.owner), got["counter"], code, int(time.time()), command, reply)
+        hub._on_message(None, None, SimpleNamespace(topic=hub.reply_topic, payload=answer.encode(), retain=False))
+        if alive is not None:
+            hub._on_message(None, None, alive)
+
+
+class Broker:
+    def __init__(self, hub, *nodes):
+        self.hub, self.nodes = hub, {n.key: n for n in nodes}
+
+    def publish(self, topic, payload, qos=0):
+        self.nodes[topic.rsplit("/", 1)[1]].receive(self.hub, payload)
+        return SimpleNamespace(rc=0, wait_for_publish=lambda timeout=None: None, is_published=lambda: True)
+
+
+@pytest.fixture(autouse=True)
+def short_alive_wait():
+    """A node here sends its new alive at once; a test that misses it must not hang for 75 s."""
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 2.0):
+        yield
+
+
+@pytest.fixture
+def config_dir(hass, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    return tmp_path
+
+
+async def _world(hass, entry, mqtt_client, *nodes, solar=True):
+    hub = await _setup(hass, entry)
+    hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
+    mqtt_client.publish.side_effect = Broker(hub, *nodes).publish
+    for n in nodes:
+        await _deliver(hass, hub, _msg(f"mcc/alive/{n.key}", n.alive()))
+    if solar:
+        await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE)))
+    return hub
+
+
+async def _replace(hass, passphrase=PASSPHRASE, **data):
+    with patch.object(rekey.keyfile, "seal", FAST_SEAL), patch(NOTIFY) as notify:
+        response = await hass.services.async_call(
+            DOMAIN, "replace_key", {"passphrase": passphrase, **data}, blocking=True, return_response=True
+        )
+        await hass.async_block_till_done()  # the reload
+    return response, notify
+
+
+def _by_node(response):
+    return {n["node"]: n for n in response["nodes"]}
+
+
+async def test_every_wifi_node_moves_and_the_old_key_stays_for_the_one_without(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    a, b = Node(NODE_SEED, name="A"), Node(NODE2_SEED, name="B")
+    await _world(hass, config_entry, mqtt_client, a, b)
+    response, notify = await _replace(hass)
+
+    new = response["public_key"]
+    assert response["key_replaced"] and new != OWNER and a.owner == b.owner == new
+    got = _by_node(response)
+    assert got[NODE]["result"] == got[NODE2]["result"] == "moved" and got[NODE]["verified"] and got[NODE2]["verified"]
+    assert got[SOLAR]["result"] == "not_reachable" and "Wi-Fi" in got[SOLAR]["reason"]
+    # one node at a time: A's offer and confirm, then B's; the offer by the old key, the confirm by the new
+    order = [(c.split()[0], s) for c, s in a.heard + b.heard]
+    assert order == [("rekey", OWNER), ("ver", new)] * 2
+    assert a.heard[0][0] == f"rekey {rekey.key_text(new)}" and len(rekey.key_text(new)) == 43
+
+    # the entry: the new key in use, the old one kept for the node without Wi-Fi only
+    data = config_entry.data
+    assert data[CONF_PUBLIC_KEY] == new and keys.public_key_hex(data[CONF_SEED]) == new
+    assert config_entry.unique_id == new and config_entry.title.endswith(new[:8])
+    assert data[CONF_OLD_KEYS] == {OWNER: {"seed": OWNER_SEED.lower(), "nodes": [SOLAR]}}
+
+    # the backup file: an mccontrol key backup of the new key, at a random /local URL
+    url = response["backup_url"]
+    assert url.startswith("/local/meshcore-key-") and url.endswith(".json")
+    path = config_dir / "www" / url.rsplit("/", 1)[1]
+    assert keyfile.read(path.read_text(), PASSPHRASE) == data[CONF_SEED]
+    with pytest.raises(keyfile.KeyFileError):
+        keyfile.read(path.read_text(), "wrong")
+    text = notify.call_args.args[1]
+    assert url in text and "mccontrol" in text and "lost" in text
+
+    # never shown or logged: the new seed, nor the old one
+    for secret in (data[CONF_SEED], OWNER_SEED):
+        for where in (json.dumps(response), text, caplog.text):
+            assert secret.lower() not in where.lower()
+
+    # after the reload commands are signed by the new key; the node without Wi-Fi is on the old
+    hub = config_entry.runtime_data
+    assert hub.opener.public_key == new and set(hub.openers) == {new, OWNER}
+    mqtt_client.publish.side_effect = Broker(hub, a, b).publish
+    hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()),
+                   _msg(f"mcc/node/{SOLAR}", announce_entry(OWNER_SEED, SOLAR_SEED, dict(ANNOUNCE, sequence=3))))
+    assert (await hub.commander.send(NODE, "ver")).ok and a.heard[-1] == ("ver", new)
+    state = hass.states.get(_entity(hass, NODE, "command_key"))
+    assert state.state == new[:8] and state.attributes["in_use"] is True
+    solar = hass.states.get(_entity(hass, SOLAR, "command_key"))
+    assert solar.state == OWNER[:8] and solar.attributes["in_use"] is False
+
+
+async def test_the_old_key_is_dropped_once_no_node_uses_it(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    a = Node(NODE_SEED, name="A")
+    await _world(hass, config_entry, mqtt_client, a)
+    response, _notify = await _replace(hass)
+    new_seed = config_entry.data[CONF_SEED]
+    assert OWNER in config_entry.data[CONF_OLD_KEYS]
+    hub = config_entry.runtime_data
+    # mccontrol, with the imported key, moves the node without Wi-Fi: its announce opens under the new key
+    await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(new_seed, SOLAR_SEED, dict(ANNOUNCE, sequence=9))))
+    assert config_entry.data[CONF_OLD_KEYS] == {}
+    assert set(hub.openers) == {response["public_key"]}
+    assert config_entry.runtime_data is hub  # no reload for that
+
+
+async def test_the_first_node_not_moving_stops_everything(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    a, b = Node(NODE_SEED, name="A", silent={"rekey"}), Node(NODE2_SEED, name="B")
+    hub = await _world(hass, config_entry, mqtt_client, a, b)
+    hub.commander.wait_secs = 0.05
+    before = dict(config_entry.data)
+    response, notify = await _replace(hass)
+    got = _by_node(response)
+    assert not response["key_replaced"] and "backup_url" not in response
+    assert got[NODE]["result"] == "not_reachable" and got[NODE2]["result"] == "not_tried"
+    assert [c for c, _s in b.heard] == []
+    assert dict(config_entry.data) == before and config_entry.unique_id == OWNER
+    assert not (config_dir / "www").exists() or not list((config_dir / "www").iterdir())
+    assert set(config_entry.runtime_data.openers) == {OWNER}
+    assert "unchanged" in notify.call_args.args[1]
+
+
+async def test_a_refused_rekey_on_the_first_node_stops_too(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    a, b = Node(NODE_SEED, name="A", refuse={"rekey": (14, "")}), Node(NODE2_SEED, name="B")
+    await _world(hass, config_entry, mqtt_client, a, b)
+    response, _notify = await _replace(hass)
+    got = _by_node(response)
+    assert got[NODE]["result"] == "failed" and "not-allowed" in got[NODE]["reason"]
+    assert got[NODE2]["result"] == "not_tried" and not response["key_replaced"]
+
+
+async def test_a_node_that_takes_the_offer_but_not_the_confirm_stays_on_the_old_key(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a, b = Node(NODE_SEED, name="A"), Node(NODE2_SEED, name="B", lose_new=True)
+    hub = await _world(hass, config_entry, mqtt_client, a, b, solar=False)
+    hub.commander.wait_secs = 0.3
+    response, _notify = await _replace(hass)
+    new = response["public_key"]
+    got = _by_node(response)
+    assert got[NODE]["result"] == "moved"
+    assert got[NODE2]["result"] == "failed" and "60 minutes" in got[NODE2]["reason"]
+    assert b.owner == OWNER and b.waiting == new  # the offer waits on the node, unused
+    assert config_entry.data[CONF_OLD_KEYS] == {OWNER: {"seed": OWNER_SEED.lower(), "nodes": [NODE2]}}
+    # after the reload B is still commanded with the old key, A with the new
+    hub = config_entry.runtime_data
+    b.lose_new = False
+    mqtt_client.publish.side_effect = Broker(hub, a, b).publish
+    hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
+    b.waiting = None  # the offer lapsed after 60 minutes
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()), _msg(f"mcc/alive/{NODE2}", b.alive()))
+    assert (await hub.commander.send(NODE2, "get name")).ok and b.heard[-1] == ("get name", OWNER)
+    assert (await hub.commander.send(NODE, "get name")).ok and a.heard[-1] == ("get name", new)
+
+
+async def test_a_node_whose_confirm_answer_was_lost_is_found_on_the_new_key_by_its_alive(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """It took over but its answer never came: reported failed, yet its new alive opens under the
+    new key, so Home Assistant follows it there and the old key is not kept for it."""
+    a, b = Node(NODE_SEED, name="A"), Node(NODE2_SEED, name="B", silent={"ver"})
+    hub = await _world(hass, config_entry, mqtt_client, a, b, solar=False)
+    hub.commander.wait_secs = 0.3
+    response, _notify = await _replace(hass)
+    new = response["public_key"]
+    assert _by_node(response)[NODE2]["result"] == "failed" and b.owner == new
+    assert config_entry.data[CONF_OLD_KEYS] == {}
+    hub = config_entry.runtime_data
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE2}", b.alive()))
+    assert hub.nodes[NODE2].owner == new
+
+
+async def test_a_node_that_moved_without_a_new_alive_is_moved_but_not_verified(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a = Node(NODE_SEED, name="A", alive_after=False)
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05):
+        response, _notify = await _replace(hass)
+    got = _by_node(response)[NODE]
+    assert got["result"] == "moved" and not got["verified"] and "no alive" in got["reason"]
+    assert response["key_replaced"] and config_entry.data[CONF_OLD_KEYS] == {}
+
+
+async def test_the_action_needs_a_passphrase_and_one_key(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    a = Node(NODE_SEED)
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    with pytest.raises(vol.Invalid):
+        await _replace(hass, passphrase="")
+    with pytest.raises(ServiceValidationError):
+        await _replace(hass, config_entry_id="not-an-entry")
+    assert a.heard == []
+
+
+async def test_backup_files_are_deleted_after_a_day(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    a = Node(NODE_SEED)
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    response, _notify = await _replace(hass)
+    path = config_dir / "www" / response["backup_url"].rsplit("/", 1)[1]
+    assert path.exists()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=23))
+    await hass.async_block_till_done()
+    assert path.exists()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=24, seconds=5))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not path.exists()
+
+
+def test_a_sweep_deletes_only_old_backup_files(hass, tmp_path):
+    hass.config.config_dir = str(tmp_path)
+    www = Path(tmp_path, "www")
+    www.mkdir()
+    old, fresh, other = www / "meshcore-key-a.json", www / "meshcore-key-b.json", www / "picture.png"
+    for p in (old, fresh, other):
+        p.write_text("x")
+    import os
+
+    day_ago = time.time() - 25 * 3600
+    os.utime(old, (day_ago, day_ago))
+    os.utime(other, (day_ago, day_ago))
+    rekey.sweep_backups(hass)
+    assert not old.exists() and fresh.exists() and other.exists()

@@ -99,6 +99,9 @@
       },
       "last_command": {
         "name": "Last command"
+      },
+      "command_key": {
+        "name": "Command key"
       }
     },
     "binary_sensor": {
@@ -112,11 +115,19 @@
       },
       "refresh": {
         "name": "Refresh"
+      },
+      "advert": {
+        "name": "Send advert"
       }
     },
-    "switch": {
+    "select": {
       "relay": {
-        "name": "Relay"
+        "name": "Relay",
+        "state": {
+          "off": "Off",
+          "own": "Own commands only",
+          "any": "Anyone's commands"
+        }
       }
     }
   },
@@ -138,6 +149,20 @@
           "description": "The command as typed on the node's console, for example get stats."
         }
       }
+    },
+    "replace_key": {
+      "name": "Replace the command key",
+      "description": "Makes a new command key and moves every reachable node with Wi-Fi to it, one at a time: rekey signed by the old key, then a command signed by the new key, then the node's new alive message. Stops if the first node does not move. Home Assistant then uses the new key and keeps the old one only for nodes that did not move. The new key is offered as an mccontrol key backup file, sealed with the passphrase, as a download link in a notification for 24 hours: mccontrol must import it, or it loses the nodes that moved.",
+      "fields": {
+        "passphrase": {
+          "name": "Passphrase",
+          "description": "Seals the new key's backup file. mccontrol asks for it when you import the file."
+        },
+        "config_entry_id": {
+          "name": "Key",
+          "description": "Which key to replace, when more than one is set up."
+        }
+      }
     }
   },
   "exceptions": {
@@ -146,6 +171,12 @@
     },
     "bad_node_key": {
       "message": "{node} is not a node key: a key is 64 hex characters."
+    },
+    "which_entry": {
+      "message": "Name the key to replace: more than one, or none, is set up."
+    },
+    "replace_key_refused": {
+      "message": "The key was not replaced: {why}."
     }
   }
 }

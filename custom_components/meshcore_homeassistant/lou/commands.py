@@ -20,8 +20,26 @@ REBOOT = "reboot"
 READ_BATTERY = "get sensors"
 STATS = "get stats"
 NEIGHBOURS = "neighbors"
-RELAY_ON = "set relay own"
-RELAY_OFF = "set relay off"
+ADVERT = "advert"
+RELAY = "get relay"
+RELAY_MODES = ("off", "own", "any")
+
+
+def set_relay(mode: str) -> str:
+    if mode not in RELAY_MODES:
+        raise ValueError(mode)
+    return f"set relay {mode}"
+
+
+def parse_relay_mode(reply: str | None) -> str | None:
+    """`get relay`: `> off`, or `> own, forwarded ...` / `> any, ...`; the mode or None."""
+    head = (reply or "").strip().lstrip(">").strip().split(",")[0].strip().lower()
+    return head if head in RELAY_MODES else None
+
+
+def is_error(reply: str | None) -> bool:
+    """A console answer that ran but refused the value: `Err - ...`."""
+    return (reply or "").strip().lstrip(">").strip().lower().startswith("err")
 
 OK = 0
 

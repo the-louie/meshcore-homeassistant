@@ -33,6 +33,7 @@ from . import battery
 from .const import CONF_CHEMISTRY, DOMAIN, SIGNAL_NEW_NODE, SOURCE_ALIVE, SOURCE_ANNOUNCE
 from .entity import LouEntity
 from .hub import LouHub, NodeState
+from .lou import keys
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -97,6 +98,12 @@ SENSORS: tuple[LouSensorDescription, ...] = (
         translation_key="last_heard",
         device_class=SensorDeviceClass.TIMESTAMP,
         value_fn=lambda node, _c: node.last_heard,
+    ),
+    LouSensorDescription(
+        key="command_key",
+        translation_key="command_key",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda node, _c: node.owner[: keys.NODE_HEX_LEN] or None,
     ),
     LouSensorDescription(
         key="observer",
@@ -229,6 +236,8 @@ class LouSensor(LouEntity, SensorEntity):
         node = self.node
         if self.entity_description.key == "observer" and node is not None and node.catcher is not None:
             return {"observer_key": node.catcher.key}
+        if self.entity_description.key == "command_key" and node is not None and node.owner:
+            return {"command_key": node.owner, "in_use": node.owner == self.hub.opener.public_key}
         return None
 
 

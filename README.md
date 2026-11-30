@@ -21,13 +21,16 @@ A node with Wi-Fi also has:
 | Entity | Notes |
 |---|---|
 | Reboot (button) | Sends `reboot` |
+| Send advert (button) | Sends `advert` (lou-21 and later). The node sends at most one remote advert per 30 minutes and refuses more, saying when the next may go; a lou-20 node refuses it as not allowed |
 | Read battery now (button) | Sends `get sensors` and fills Battery voltage |
-| Refresh (button) | Sends `get stats`, then `neighbors`, and fills the five sensors below |
-| Relay (switch) | On sends `set relay own`, off sends `set relay off`. The state is what the node's alive message says |
+| Refresh (button) | Sends `get stats`, `neighbors` and `get relay`, and fills the sensors below and the relay mode |
+| Relay (select) | Off, own (relays your own commands only) or any (anyone's, lou-21): sends `set relay off`, `own` or `any`. The node's alive message says whether it relays; which of own and any comes from the last answer that said so (a change from here, or Refresh). A lou-20 node knows no any |
+| Command key | Diagnostic: the first 8 characters of the key the node is on, and whether that is the key in use |
 | Neighbours, Noise floor, Packets sent, Packets received, Receive errors, Airtime sending, Airtime receiving | Diagnostic; unknown until the first Refresh. The neighbour list is the newest part only: the node cuts it at about 134 characters |
 | Last command | The last command and what became of it: answered, refused (with the reason), or no answer after 20 seconds. Its attributes hold the reply; its history is the command log |
 
-A button press or a switch that is refused or gets no answer also makes a notification.
+A button press or a relay change that is refused or gets no answer also makes a notification,
+with the node's own words when it gave any.
 No answer is not a refusal: the node may still have run the command.
 
 A node without Wi-Fi has sensors only in this version.
@@ -41,8 +44,8 @@ Nodes found later appear by themselves. Disable a device you do not want to see.
 ## Commanding your nodes
 
 From version 0.2.0 the integration uses your key to command your nodes with Wi-Fi. It sends a
-command only when you press a button, flip the relay switch or run the action
-`meshcore_homeassistant.send_command`, never by itself. Each command goes to one node, over
+command only when you press a button, change the relay or run one of the actions
+`meshcore_homeassistant.send_command` and `meshcore_homeassistant.replace_key`, never by itself. Each command goes to one node, over
 the broker, the way mccontrol sends it: signed with your key and sealed so that only that node
 can read it, and the answer sealed back to you. The broker sees neither the command nor the
 answer. The integration logs in with a throwaway key drawn at random, not with your key, so
@@ -63,13 +66,16 @@ command is refused in Home Assistant and never leaves it:
 - destructive: `erase`, `start ...`, `poweroff`, `shutdown`, `set bootloader.ver`
 - position and role: `set`/`get lat`, `lon`, `set role`, `set repeat`
 - the radio: `set freq`, `set radio...`, `set tx`, `set extra.sf`, `set dutycycle`, `tempradio`
-- transmissions: `advert...`, `alert ...`, `set advert.interval`, `set flood.advert.interval`
+- transmissions: `alert ...`, `set advert.interval`, `set flood.advert.interval` (`advert` and
+  `advert.zerohop` themselves are admitted from lou-21, one per 30 minutes on the node)
 - the clock step `time <epoch>`, and the serial-only `log` and `stats-...`
 
 Anything that is not a command the plane admits (it must begin with `set`, `get`, `region`,
 `trigger test`, `trigger private`, `neighbor.remove`, `sensor`, `gps`, `powersaving`,
 `clock`, `rekey`, or be one of `ver`, `reboot`, `clkreboot`, `neighbors`, `board`, `memory`,
-`clear stats`, `ota check`, `ota update`, `cmd ping`) is refused the same way.
+`clear stats`, `ota check`, `ota update`, `cmd ping`, `advert`, `advert.zerohop`) is refused the
+same way. `rekey` is admitted, but send it with `replace_key` (below), not by hand: a key
+replaced by hand is one Home Assistant does not have.
 
 There is no limit in the integration itself. The node takes at most 50 commands an hour and
 answers `rate-limited` above that, so an automation that runs too often is refused by the node.
@@ -95,6 +101,32 @@ mccontrol, the integration uses the time in seconds, or one more than the highes
 knows of (its own last one, kept in Home Assistant's storage, or the one in the node's alive
 message), whichever is higher. mccontrol and Home Assistant can therefore both command the same
 node. If one is refused with `replay`, send it again a second later.
+
+### Replacing the key
+
+```yaml
+action: meshcore_homeassistant.replace_key
+data:
+  passphrase: <a passphrase for the new key's backup file>
+response_variable: result
+```
+
+This makes a new command key in Home Assistant and moves your nodes with Wi-Fi to it, one at
+a time: `rekey` signed by the key the node is on, then `ver` signed by the new key, whose answer
+must open under the new key, then the node's next alive message under the new key. If the
+first node does not move, nothing more is tried and nothing changes. A node that takes the
+offer but never hears the new key stays on its old key, and the offer lapses after 60 minutes.
+
+Afterwards Home Assistant uses the new key. It keeps the old key only for the nodes still on it
+(nodes without Wi-Fi, which this version cannot reach, and nodes that failed), and drops it on
+its own once none is. The response lists each node as moved, not reachable, failed (with the
+reason) or not tried.
+
+The new key is offered as an mccontrol key backup file, sealed with the passphrase you gave,
+through a download link in a notification. The file sits under `/config/www` with a random name
+and is deleted after 24 hours. **Import it into mccontrol (`mccontrol key import FILE`, or the
+web app's Key page): mccontrol cannot command the nodes that moved until it has it.** Nodes
+that Home Assistant has not seen when the action runs are not moved, and keep the old key.
 
 ## Your key in Home Assistant
 

@@ -1,4 +1,4 @@
-"""Remote control: the buttons, the relay switch, the action, refusals, silence, the deny list
+"""Remote control: the buttons, the relay select, the action, refusals, silence, the deny list
 before sending, and the counter. The broker is the stand-in client; the node is played here
 with its own seed (the spec's test node), opening what Home Assistant sealed the way the
 firmware does and answering on the reply topic named inside. Nothing touches the network."""
@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
-from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNKNOWN
+from homeassistant.const import ATTR_ENTITY_ID, STATE_UNKNOWN
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
@@ -74,10 +74,10 @@ async def _press(hass, key, what):
 async def test_a_wifi_node_gets_controls_and_a_node_without_wifi_none(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client)
     await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE)))
-    for what in ("reboot", "read_battery", "refresh"):
+    for what in ("reboot", "advert", "read_battery", "refresh"):
         assert _entity(hass, NODE, what, "button") is not None
         assert _entity(hass, SOLAR, what, "button") is None
-    assert _entity(hass, NODE, "relay", "switch") is not None and _entity(hass, SOLAR, "relay", "switch") is None
+    assert _entity(hass, NODE, "relay", "select") is not None and _entity(hass, SOLAR, "relay", "select") is None
     for what in ("neighbours", "noise_floor", "packets_sent", "last_command"):
         assert hass.states.get(_entity(hass, NODE, what)).state == STATE_UNKNOWN
         assert _entity(hass, SOLAR, what) is None
@@ -107,12 +107,13 @@ async def test_read_battery_now_fills_the_battery(hass, config_entry, mqtt_clien
 
 async def test_refresh_fills_the_counters_and_the_neighbours(hass, config_entry, mqtt_client, file_upload_ready):
     answers = {
+        "get relay": (0, "> off"),
         "get stats": (0, "> batt=4100mV up=99s noise=-114 tx=55s rx=253s sent=9065 recv=44345 err=1 rxerr=13 q=0"),
         "neighbors": (0, "4AC61A7F:120:-22\nFD700369:5:40"),
     }
     _hub, node = await _connected(hass, config_entry, mqtt_client, answers)
     await _press(hass, NODE, "refresh")
-    assert node.commands == ["get stats", "neighbors"]
+    assert node.commands == ["get stats", "neighbors", "get relay"]
     state = lambda what: hass.states.get(_entity(hass, NODE, what))  # noqa: E731
     assert state("noise_floor").state == "-114" and state("noise_floor").attributes["unit_of_measurement"] == "dBm"
     assert (state("packets_sent").state, state("packets_received").state, state("receive_errors").state) == ("9065", "44345", "13")
@@ -120,21 +121,49 @@ async def test_refresh_fills_the_counters_and_the_neighbours(hass, config_entry,
     assert state("neighbours").state == "2"
     assert state("neighbours").attributes["neighbours"][0] == {"node": "4AC61A7F", "secs_ago": 120, "snr": -5.5}
     assert state("battery_voltage").state == "4.1"
-    assert state("last_command").state == "neighbors: answered"
+    assert state("last_command").state == "get relay: answered"
 
 
-async def test_the_relay_switch_reads_the_alive_and_sets_own_or_off(hass, config_entry, mqtt_client, file_upload_ready):
-    answers = {"set relay own": (0, "OK"), "set relay off": (0, "OK")}
+async def _select(hass, entity, option):
+    await hass.services.async_call("select", "select_option", {ATTR_ENTITY_ID: entity, "option": option}, blocking=True)
+
+
+async def test_the_relay_select_reads_the_alive_and_sets_off_own_or_any(hass, config_entry, mqtt_client, file_upload_ready):
+    answers = {"set relay own": (0, "OK"), "set relay off": (0, "OK"), "set relay any": (0, "OK")}
     hub, node = await _connected(hass, config_entry, mqtt_client, answers)  # flags 0x0A: not relaying
-    entity = _entity(hass, NODE, "relay", "switch")
-    assert hass.states.get(entity).state == STATE_OFF
-    await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: entity}, blocking=True)
-    assert node.commands == ["set relay own"] and hass.states.get(entity).state == STATE_ON
-    await hass.services.async_call("switch", "turn_off", {ATTR_ENTITY_ID: entity}, blocking=True)
-    assert node.commands[-1] == "set relay off" and hass.states.get(entity).state == STATE_OFF
-    # the node's next alive is the truth
+    entity = _entity(hass, NODE, "relay", "select")
+    state = hass.states.get(entity)
+    assert state.state == "off" and state.attributes["options"] == ["off", "own", "any"]
+    for option in ("own", "any", "off"):
+        await _select(hass, entity, option)
+        assert node.commands[-1] == f"set relay {option}" and hass.states.get(entity).state == option
+    # the node's next alive is the truth: relaying, and the mode last set (any) is not known from it
+    hub.relay_mode.clear()
     await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, dict(ALIVE, sequence=6, flags=0x1A))))
-    assert hass.states.get(entity).state == STATE_ON
+    assert hass.states.get(entity).state == STATE_UNKNOWN  # lou-21: own or any
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, dict(ALIVE, sequence=7, flags=0x1A, version="lou-20"))))
+    assert hass.states.get(entity).state == "own"  # lou-20 knows no any
+
+
+async def test_refresh_reads_the_relay_mode(hass, config_entry, mqtt_client, file_upload_ready):
+    answers = {"get stats": (0, "> up=1s"), "neighbors": (0, "-none-"),
+               "get relay": (0, "> any, forwarded 0, answered 0, refused 0, burst, 9.0 s airtime left, floods today 0 of 100")}
+    hub, node = await _connected(hass, config_entry, mqtt_client, answers, alive=dict(ALIVE, flags=0x1A))
+    await _press(hass, NODE, "refresh")
+    assert node.commands == ["get stats", "neighbors", "get relay"]
+    assert hass.states.get(_entity(hass, NODE, "relay", "select")).state == "any"
+    assert hass.states.get(_entity(hass, NODE, "neighbours")).state == "0"
+
+
+async def test_a_relay_value_the_node_does_not_know_is_a_refusal(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, node = await _connected(hass, config_entry, mqtt_client, {"set relay any": (0, "Err - use: set relay own|off")})
+    entity = _entity(hass, NODE, "relay", "select")
+    with patch(NOTIFY) as notify:
+        await _select(hass, entity, "any")
+    assert hass.states.get(entity).state == "off"
+    last = hass.states.get(_entity(hass, NODE, "last_command"))
+    assert last.state == "set relay any: refused" and "Err" in last.attributes["reason"]
+    assert notify.called
 
 
 async def test_a_refusal_by_the_node_is_shown_and_notified(hass, config_entry, mqtt_client, file_upload_ready):
@@ -152,11 +181,11 @@ async def test_a_refusal_by_the_node_is_shown_and_notified(hass, config_entry, m
 async def test_no_answer_after_the_wait_is_shown_and_notified(hass, config_entry, mqtt_client, file_upload_ready):
     hub, node = await _connected(hass, config_entry, mqtt_client, {})  # the node stays silent
     hub.commander.wait_secs = 0.05
-    entity = _entity(hass, NODE, "relay", "switch")
+    entity = _entity(hass, NODE, "relay", "select")
     with patch(NOTIFY) as notify:
-        await hass.services.async_call("switch", "turn_on", {ATTR_ENTITY_ID: entity}, blocking=True)
+        await _select(hass, entity, "own")
     assert node.commands == ["set relay own"]
-    assert hass.states.get(entity).state == STATE_OFF  # nothing confirmed it
+    assert hass.states.get(entity).state == "off"  # nothing confirmed it
     last = hass.states.get(_entity(hass, NODE, "last_command"))
     assert last.state == "set relay own: no answer" and last.attributes["sent"] is True
     assert "got no answer" in notify.call_args.args[1]
@@ -209,7 +238,7 @@ async def test_the_action_returns_a_refusal(hass, config_entry, mqtt_client, fil
     assert response["outcome"] == "refused" and response["code_name"] == "not-allowed" and response["sent"]
 
 
-@pytest.mark.parametrize("command", ["advert", "set prv.key 00", "erase", "set cmd off", "get wifi.pwd",
+@pytest.mark.parametrize("command", ["advert now", "alert x", "set prv.key 00", "erase", "set cmd off", "get wifi.pwd",
                                      "time 1900000000", "set freq 869.6", "a|b", "", "floodscan"])
 async def test_the_deny_list_refuses_before_anything_is_sealed_or_sent(
     hass, config_entry, mqtt_client, file_upload_ready, hass_storage, command
@@ -304,3 +333,24 @@ async def test_the_owner_key_never_reaches_the_broker(hass, config_entry, mqtt_c
     seen = topic + payload + "".join(str(c) for c in mqtt_client.username_pw_set.call_args.args)
     assert OWNER_SEED.upper() not in seen.upper() and OWNER not in seen
     assert keys.public_key_hex(OWNER_SEED) not in seen
+
+
+async def test_the_advert_button_and_the_nodes_30_minute_limit(hass, config_entry, mqtt_client, file_upload_ready):
+    """lou-21 admits one remote advert per 30 minutes; above it the node answers rate-limited with
+    its own reason, which the notification shows. A lou-20 node answers not-allowed."""
+    limit = "Err - one remote advert per 30 minutes: the next in 12 min"
+    _hub, node = await _connected(hass, config_entry, mqtt_client, {"advert": (0, "OK - Advert sent")})
+    with patch(NOTIFY) as notify:
+        await _press(hass, NODE, "advert")
+    assert node.commands == ["advert"] and not notify.called
+    assert hass.states.get(_entity(hass, NODE, "last_command")).state == "advert: answered"
+    node.answers["advert"] = (17, limit)
+    with patch(NOTIFY) as notify:
+        await _press(hass, NODE, "advert")
+    text = notify.call_args.args[1]
+    assert "was refused" in text and "rate-limited" in text and limit in text
+    node.answers["advert"] = (14, "")
+    with patch(NOTIFY) as notify:
+        await _press(hass, NODE, "advert")
+    assert "not-allowed" in notify.call_args.args[1]
+    assert node.commands == ["advert"] * 3

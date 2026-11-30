@@ -18,8 +18,12 @@ from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN
 from .lou import keys
+from .rekey import RekeyError, replace_key
 
 SERVICE_SEND_COMMAND = "send_command"
+SERVICE_REPLACE_KEY = "replace_key"
+ATTR_PASSPHRASE = "passphrase"
+ATTR_CONFIG_ENTRY_ID = "config_entry_id"
 ATTR_DEVICE_ID = "device_id"
 ATTR_NODE = "node"
 ATTR_COMMAND = "command"
@@ -33,6 +37,14 @@ SEND_COMMAND_SCHEMA = vol.All(
         }
     ),
     cv.has_at_least_one_key(ATTR_DEVICE_ID, ATTR_NODE),
+)
+
+
+REPLACE_KEY_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_PASSPHRASE): vol.All(cv.string, vol.Length(min=1)),
+        vol.Optional(ATTR_CONFIG_ENTRY_ID): cv.string,
+    }
 )
 
 
@@ -69,6 +81,22 @@ async def _send_command(call: ServiceCall) -> ServiceResponse:
     return response
 
 
+async def _replace_key(call: ServiceCall) -> ServiceResponse:
+    hass = call.hass
+    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    wanted = call.data.get(ATTR_CONFIG_ENTRY_ID)
+    if wanted:
+        entries = [e for e in entries if e.entry_id == wanted]
+    if len(entries) != 1:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="which_entry")
+    try:
+        return await replace_key(hass, entries[0], call.data[ATTR_PASSPHRASE])
+    except RekeyError as exc:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="replace_key_refused", translation_placeholders={"why": str(exc)}
+        ) from None
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
@@ -76,5 +104,12 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_SEND_COMMAND,
         _send_command,
         schema=SEND_COMMAND_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_REPLACE_KEY,
+        _replace_key,
+        schema=REPLACE_KEY_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )

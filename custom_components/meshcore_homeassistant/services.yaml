@@ -13,3 +13,14 @@ send_command:
       example: "get stats"
       selector:
         text:
+replace_key:
+  fields:
+    passphrase:
+      required: true
+      selector:
+        text:
+          type: password
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: meshcore_homeassistant
