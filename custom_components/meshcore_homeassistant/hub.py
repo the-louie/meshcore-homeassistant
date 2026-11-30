@@ -1,0 +1,261 @@
+"""The connection to the command broker and the owner's nodes found there.
+
+Read-only by construction: the client subscribes to `mcc/alive/+` and `mcc/node/+` and never
+publishes. It sets no will and sends no command; the broker login is a token made with a
+throwaway key drawn at random (never the owner's command key), kept for the life of Home
+Assistant so a reload does not count as a new login key on the broker.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+import logging
+from typing import Any
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from .const import (
+    BROKER_HOST,
+    BROKER_PORT,
+    DOMAIN,
+    SIGNAL_NEW_NODE,
+    SIGNAL_NODE_UPDATED,
+    SOURCE_ALIVE,
+    SOURCE_ANNOUNCE,
+)
+from .lou import keys, mcc3, token
+
+_LOGGER = logging.getLogger(__name__)
+
+SUBSCRIPTIONS = (mcc3.ALIVE_FILTER, mcc3.NODE_FILTER)
+
+
+@dataclass(frozen=True)
+class Catcher:
+    """The Observer that caught a node's newest announce, the best of its catchers."""
+
+    key: str
+    name: str
+    snr: float  # dB
+    hops: int
+
+
+@dataclass(frozen=True)
+class NodeState:
+    """What the newest message from one owned node says."""
+
+    key: str
+    source: str
+    name: str
+    version: str
+    boot: int
+    sequence: int
+    uptime: int
+    clock: int
+    battery_mv: int | None
+    last_heard: datetime | None
+    catcher: Catcher | None = None
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def clock_set(self) -> bool:
+        return self.clock != 0
+
+    @property
+    def short(self) -> str:
+        return self.key[: keys.NODE_HEX_LEN]
+
+
+def _ts(secs: int) -> datetime:
+    return datetime.fromtimestamp(secs, UTC)
+
+
+def _catcher_hops(c: dict) -> int:
+    """A zero-hop state packet travelled no hops, whatever the field says."""
+    return 0 if c["via"] == mcc3.VIA_ZERO_HOP else c["hops"]
+
+
+def best_catcher(catchers: list[dict], own: dict[str, str]) -> dict | None:
+    """mccontrol's order: the newest announce's catchers if any, then the owner's own
+    Observer first, then the fewest hops, then the best SNR."""
+    rows = [c for c in catchers if c["list"] == 0] or list(catchers)
+    if not rows:
+        return None
+    return min(rows, key=lambda c: (c["key"] not in own, _catcher_hops(c), -c["snr"], -c["arrival"]))
+
+
+class LouHub:
+    """One config entry's view of the broker: every node whose sealed message opens with the
+    owner's command key."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry_id: str,
+        seed_hex: str,
+        login_seed: str,
+        client_factory: Callable[[], Any] | None = None,
+    ) -> None:
+        self.hass = hass
+        self.entry_id = entry_id
+        self.opener = mcc3.Opener(seed_hex)
+        self.nodes: dict[str, NodeState] = {}
+        self._login_seed = login_seed
+        self._client_factory = client_factory or _paho_client
+        self._client = None
+        self._seen_entries: dict[str, bytes] = {}  # paho thread only: store payloads already tried
+
+    # -- reading a message (pure, runs in the MQTT thread) -------------------------------------
+
+    def read(self, topic: str, payload: bytes, retained: bool, now: datetime | None = None) -> NodeState | None:
+        """The node state one message gives, or None: another owner's, the will, a malformed or
+        forged one, or a store entry already tried."""
+        now = now or datetime.now(UTC)
+        key = mcc3.alive_topic_key(topic)
+        if key is not None:
+            state, fields = self.opener.alive(key, payload)
+            if state != "ours":
+                return None  # the will (offline: the last reading stays) or someone else's
+            clock = fields["clock"]
+            heard = _ts(clock) if clock else (None if retained else now)
+            return NodeState(
+                key=key,
+                source=SOURCE_ALIVE,
+                name=fields["name"],
+                version=fields["version"],
+                boot=fields["boot"],
+                sequence=fields["sequence"],
+                uptime=fields["uptime"],
+                clock=clock,
+                battery_mv=None,  # the alive message carries no battery reading
+                last_heard=heard,
+                extra={"region": fields["region"]},
+            )
+        key = mcc3.node_entry_key(topic)
+        if key is None or not payload:
+            return None
+        if self._seen_entries.get(key) == bytes(payload):
+            return None
+        self._seen_entries[key] = bytes(payload)
+        fields = self.opener.node(key, payload)
+        if fields is None:
+            return None
+        current = [c for c in fields["catchers"] if c["list"] == 0] or fields["catchers"]
+        heard = _ts(max(c["arrival"] for c in current)) if current else None
+        own = {k: n.name for k, n in self.nodes.items()}
+        best = best_catcher(fields["catchers"], own)
+        catcher = (
+            Catcher(
+                key=best["key"],
+                name=own.get(best["key"]) or best["key"][: keys.NODE_HEX_LEN],
+                snr=best["snr"] / 4,
+                hops=_catcher_hops(best),
+            )
+            if best
+            else None
+        )
+        return NodeState(
+            key=key,
+            source=SOURCE_ANNOUNCE,
+            name=fields["name"],
+            version=fields["version"],
+            boot=fields["boot"],
+            sequence=fields["sequence"],
+            uptime=fields["uptime"],
+            clock=fields["clock"],
+            battery_mv=fields["battery_mv"] or None,  # 0: the board cannot read it
+            last_heard=heard,
+            catcher=catcher,
+        )
+
+    # -- applying it (event loop) --------------------------------------------------------------
+
+    @callback
+    def apply(self, node: NodeState) -> None:
+        """Keep the newer of `node` and what is known; tell the entities."""
+        old = self.nodes.get(node.key)
+        if old is not None:
+            if old.source == SOURCE_ALIVE and node.source == SOURCE_ANNOUNCE:
+                return  # a node with an alive message of its own needs no announce
+            if old.source == node.source:
+                if (node.boot, node.sequence) < (old.boot, old.sequence):
+                    return  # a stale copy
+                if node.last_heard is None:
+                    node = replace(node, last_heard=old.last_heard)
+        self.nodes[node.key] = node
+        if old is not None and (old.version, old.name) != (node.version, node.name):
+            registry = dr.async_get(self.hass)
+            device = registry.async_get_device(identifiers={(DOMAIN, node.key)})
+            if device is not None:
+                registry.async_update_device(
+                    device.id, sw_version=node.version or None, name=node.name or node.short
+                )
+        if old is None or old.source != node.source:
+            async_dispatcher_send(self.hass, SIGNAL_NEW_NODE.format(entry_id=self.entry_id), node.key)
+        async_dispatcher_send(self.hass, SIGNAL_NODE_UPDATED.format(entry_id=self.entry_id, key=node.key))
+
+    # -- the connection --------------------------------------------------------------------------
+
+    def _on_connect(self, client, _userdata, _flags, reason_code, _props=None) -> None:
+        if getattr(reason_code, "is_failure", False):
+            _LOGGER.warning("%s refused the login: %s", BROKER_HOST, reason_code)
+            return
+        _LOGGER.debug("connected to %s", BROKER_HOST)
+        for topic in SUBSCRIPTIONS:
+            client.subscribe(topic, qos=1)
+
+    def _on_pre_connect(self, client, _userdata) -> None:
+        """A fresh token before every connect and reconnect: a token lives a day."""
+        client.username_pw_set(token.username(self._login_seed), token.make(self._login_seed, BROKER_HOST))
+
+    def _on_message(self, _client, _userdata, msg) -> None:
+        try:
+            node = self.read(msg.topic, msg.payload, bool(msg.retain))
+        except Exception:  # noqa: BLE001 -- one bad message must not stop the client
+            _LOGGER.debug("could not read a message on %s", msg.topic, exc_info=True)
+            return
+        if node is not None:
+            self.hass.loop.call_soon_threadsafe(self.apply, node)
+
+    def _start(self) -> None:
+        client = self._client_factory()
+        client.on_connect = self._on_connect
+        client.on_pre_connect = self._on_pre_connect
+        client.on_message = self._on_message
+        client.reconnect_delay_set(min_delay=5, max_delay=600)
+        self._on_pre_connect(client, None)
+        client.connect_async(BROKER_HOST, BROKER_PORT, keepalive=60)
+        client.loop_start()
+        self._client = client
+
+    def _stop(self) -> None:
+        client, self._client = self._client, None
+        if client is not None:
+            client.disconnect()
+            client.loop_stop()
+
+    async def async_start(self) -> None:
+        await self.hass.async_add_executor_job(self._start)
+
+    async def async_stop(self) -> None:
+        await self.hass.async_add_executor_job(self._stop)
+
+
+def _paho_client():
+    import paho.mqtt.client as mqtt
+
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, protocol=mqtt.MQTTv311)
+    client.tls_set()
+    return client
+
+
+def login_seed(hass: HomeAssistant, entry_id: str) -> str:
+    """The throwaway login key of this entry, drawn once per run of Home Assistant."""
+    seeds = hass.data.setdefault(DOMAIN, {}).setdefault("login", {})
+    if entry_id not in seeds:
+        seeds[entry_id] = token.new_login_seed()
+    return seeds[entry_id]

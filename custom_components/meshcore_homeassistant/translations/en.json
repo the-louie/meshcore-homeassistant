@@ -1,0 +1,86 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Your lou nodes",
+        "description": "Upload the key backup file you saved from mccontrol (on its Key page, or with `mccontrol key export`) and type its passphrase. A file holding only the 64 hex characters of the key needs no passphrase.\n\nHome Assistant then keeps the opened key in this integration's settings. **Anyone who gets a Home Assistant backup, or its configuration folder, gets a key that can command your nodes.** Keep your backups as safe as you keep the key file. The integration itself only reads: it never sends a command and never transmits.\n\nIt reads from {broker}. Every node whose message opens with your key becomes a device, also nodes found later.",
+        "data": {
+          "key_file": "Key backup file",
+          "passphrase": "Passphrase"
+        },
+        "data_description": {
+          "key_file": "The .json file mccontrol saved, or a file with the 64 hex characters of the key.",
+          "passphrase": "The passphrase you chose when you saved the backup."
+        }
+      }
+    },
+    "error": {
+      "not_a_key": "The file is not an mccontrol key backup, or it is damaged.",
+      "wrong_passphrase": "The passphrase is wrong, or the file was changed.",
+      "upload_failed": "The file could not be read. Upload it again."
+    },
+    "abort": {
+      "already_configured": "This key is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Battery",
+        "description": "Choose the node whose battery type you want to set.",
+        "data": {
+          "node": "Node"
+        }
+      },
+      "chemistry": {
+        "title": "Battery of {node}",
+        "description": "The battery percentage is estimated from the cell voltage, with the discharge curve of this battery type. Choose None for a node on mains power or with a battery you do not want shown as a percentage: the voltage stays.",
+        "data": {
+          "chemistry": "Battery type"
+        }
+      }
+    },
+    "abort": {
+      "no_nodes": "No node has been found yet. Wait until a node's message has been read, then try again."
+    }
+  },
+  "selector": {
+    "chemistry": {
+      "options": {
+        "li_ion": "Li-ion (4.20 V full, 3.30 V empty)",
+        "lifepo4": "LiFePO4 (3.40 V full, 2.50 V empty)",
+        "none": "None (no percentage)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "battery_voltage": {
+        "name": "Battery voltage"
+      },
+      "uptime": {
+        "name": "Uptime"
+      },
+      "firmware": {
+        "name": "Firmware"
+      },
+      "last_heard": {
+        "name": "Last heard"
+      },
+      "observer": {
+        "name": "Heard by Observer"
+      },
+      "snr": {
+        "name": "SNR at the Observer"
+      },
+      "hops": {
+        "name": "Hops to the Observer"
+      }
+    },
+    "binary_sensor": {
+      "clock_set": {
+        "name": "Clock set"
+      }
+    }
+  }
+}
