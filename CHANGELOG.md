@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-beta.2
+
+- The map card stayed grey after it was added to a dashboard: Home Assistant re-attaches a card
+  when it leaves the editor, and the map removed on detach was not drawn again. It is now, and
+  the map follows the card's size.
+
 ## 0.3.0-beta.1
 
 - A map card, `custom:meshcore-map-card`, bundled with the integration and added to every

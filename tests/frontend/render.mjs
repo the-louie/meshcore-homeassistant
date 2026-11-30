@@ -96,6 +96,21 @@ try {
   }
   assert.deepEqual(styles, ['liberty', 'liberty', 'dark', 'dark']);
 
+  // HA detaches and re-attaches a card when it leaves the editor: the map must come back, not a grey box.
+  {
+    const page = await open('dark=0', 1280);
+    await page.waitForFunction(() => window.__card.shadowRoot?.querySelector('canvas'), { timeout: 60000 });
+    await inCard(page, () => { const c = window.__card; const p = c.parentNode; c.remove(); p.append(c); });
+    await page.waitForFunction(() => window.__card.shadowRoot.querySelector('canvas'), { timeout: 60000 });
+    const back = await inCard(page, () => ({
+      canvas: window.__card.shadowRoot.querySelectorAll('canvas').length,
+      marks: window.__card.shadowRoot.querySelectorAll('.marker').length,
+      calls: window.__calls.length,
+    }));
+    assert.deepEqual(back, { canvas: 1, marks: 4, calls: 1 }, 're-attached card draws its map again without a new call');
+    await page.close();
+  }
+
   for (const [query, words] of [['data=none', 'Positions are not available right now.'], ['data=empty', 'No nodes found yet.'],
     ['data=none&lang=sv', 'Positionerna går inte att hämta just nu.']]) {
     const page = await open(query, 390);
