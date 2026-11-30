@@ -128,10 +128,16 @@ class MeshcoreMapCard extends HTMLElement {
   connectedCallback() {
     if (this._hass && !this._timer) this._timer = setInterval(() => this._load(), POLL_MS);
     if (this._hass && !this._data) this._load();
+    // HA detaches and re-attaches a card when it leaves the editor or the dashboard is rebuilt:
+    // the map was removed on detach, so draw it again with the data already held.
+    else if (this._data && !this._map) this._render();
+    this._resize ||= new ResizeObserver(() => this._map?.resize());
+    this._resize.observe(this);
   }
 
   disconnectedCallback() {
     clearInterval(this._timer); this._timer = null;
+    this._resize?.disconnect();
     this._map?.remove(); this._map = null;
   }
 
