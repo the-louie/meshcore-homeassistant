@@ -24,7 +24,7 @@ def test_the_spec_files_are_the_specs_unchanged():
     for name, digest in pinned.items():
         assert hashlib.sha256((SPEC / name).read_bytes()).hexdigest() == digest, name
     assert {p.name for p in SPEC.iterdir() if p.is_file()} == set(pinned) | {"MANIFEST.sha256", "SOURCE"}
-    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 52033ac")
+    assert (SPEC / "SOURCE").read_text().startswith("sweden-mesh/mccontrol-spec 725ead0")
 
 
 def test_the_tuning_writes_and_every_harmless_read_travel():

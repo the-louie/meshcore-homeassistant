@@ -63,6 +63,14 @@
    "why": "a credential"
   },
   {
+   "prefix": "set ro.password",
+   "why": "a credential"
+  },
+  {
+   "prefix": "get ro.password",
+   "why": "a credential"
+  },
+  {
    "prefix": "set alert.psk",
    "why": "a credential"
   },
@@ -237,6 +245,8 @@
   "get password",
   "set password",
   "get guest.password",
+  "get ro.password",
+  "set ro.password",
   "get wifi.pwd",
   "set wifi.pwd",
   "get alert.psk",

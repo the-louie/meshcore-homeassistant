@@ -535,6 +535,30 @@
    "read": false
   },
   {
+   "text": "region client-default",
+   "group": "regions",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "se-jkp",
+    "<check>",
+    "<null>"
+   ],
+   "read": false
+  },
+  {
+   "text": "region beacon",
+   "group": "regions",
+   "kind": "text",
+   "choices": [],
+   "examples": [
+    "10",
+    "60",
+    "0"
+   ],
+   "read": false
+  },
+  {
    "text": "region save",
    "group": "regions",
    "kind": "none",

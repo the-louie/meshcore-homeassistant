@@ -10,6 +10,8 @@
   mesh-only state it learns from alive messages and announces, at most once a minute, never a
   name changed in Home Assistant. An option switches it off, which clears the server's copy.
 - The spec is mccontrol-spec 52033ac (the book vectors; an invented name in a command example).
+- The command table and deny list are mccontrol-spec 725ead0: lou-22's `region client-default` and `region beacon`,
+  and MeshCore 1.19's read-only password on the deny list. The vectors stay at 52033ac.
 
 ## 0.3.0-beta.3
 
