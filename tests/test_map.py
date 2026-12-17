@@ -219,7 +219,7 @@ async def test_the_websocket_command_serves_the_card(
     aioclient_mock.get(URL, json=SAMPLE)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     hub = config_entry.runtime_data
-    hub.apply(node(PROVNAS, name="SE-JKP-Provnas"))
+    hub.apply(node(PROVNAS, name="SE-JKP-Provnas", heard=datetime.now(UTC)))  # the card judges against the real clock
     await hass.async_block_till_done()
     data = await ask(hass)
     assert data["available"] and data["regions"] == ["JKG"] and data["fetched"]
