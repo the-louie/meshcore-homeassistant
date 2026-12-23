@@ -12,6 +12,7 @@
 - The spec is mccontrol-spec 52033ac (the book vectors; an invented name in a command example).
 - The command table and deny list are mccontrol-spec 725ead0: lou-22's `region client-default` and `region beacon`,
   and MeshCore 1.19's read-only password on the deny list. The vectors stay at 52033ac.
+- Devices are looked up the way Home Assistant 2027.8 requires.
 
 ## 0.3.0-beta.3
 

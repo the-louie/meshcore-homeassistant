@@ -44,6 +44,15 @@ _LOGGER = logging.getLogger(__name__)
 
 SUBSCRIPTIONS = (mcc3.ALIVE_FILTER, mcc3.NODE_FILTER)
 
+
+def _device_of(registry: dr.DeviceRegistry, key: str, entry_id: str) -> dr.DeviceEntry | None:
+    """The node's device. `async_get_device` stops working in Home Assistant 2027.8; older
+    versions do not have its successor."""
+    if hasattr(registry, "async_get_device_by_identifier"):
+        return registry.async_get_device_by_identifier((DOMAIN, key), entry_id)
+    return registry.async_get_device(identifiers={(DOMAIN, key)})
+
+
 BOOK_BY = "ha"
 BOOK_WAIT_SECS = 2  # for the retained book after subscribing
 BOOK_WRITE_GAP_SECS = 60
@@ -268,7 +277,7 @@ class LouHub:
             waiter.set()
         if old is not None and (old.version, old.name) != (node.version, node.name):
             registry = dr.async_get(self.hass)
-            device = registry.async_get_device(identifiers={(DOMAIN, node.key)})
+            device = _device_of(registry, node.key, self.entry_id)
             if device is not None:
                 registry.async_update_device(
                     device.id, sw_version=node.version or None, name=node.name or node.short
@@ -315,7 +324,7 @@ class LouHub:
         self.book_doc = doc
         registry = dr.async_get(self.hass)
         for key, entry in doc["nodes"].items():
-            device = registry.async_get_device(identifiers={(DOMAIN, key)})
+            device = _device_of(registry, key, self.entry_id)
             if not book.listed(entry):
                 node = self.nodes.pop(key, None)
                 if node is not None:
