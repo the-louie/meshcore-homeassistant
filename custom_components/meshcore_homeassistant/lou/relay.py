@@ -38,6 +38,7 @@ RESPONSE_MIN = 1 + mcc3.NONCE_LEN + 9 + mcc3.TAG_LEN
 
 ROUTE_DIRECT, ROUTE_FLOOD = 0, 1  # a flood stays within the relay's home region
 ANSWERED, NO_ANSWER = 0, 1
+ONLINE_SECS = 40 * 60  # a node with Wi-Fi says it is alive every 15 minutes: two may be lost
 STATUSES = (
     "answered", "no-answer", "off", "expired", "replay", "bad-body", "busy", "rate-limited", "clock-unset",
     "send-failed", "guest-cap", "guests-full", "target-cap",
@@ -170,3 +171,21 @@ def open_forward_result(k_fwd: bytes, payload) -> dict:
         "path": plain[12 : 12 + used],
         "response": plain[77 : 77 + length],
     }
+
+
+def pick(nodes, target, now: float):
+    """The owner's node to send through, and the route: `(node, route)`, or None. First the one that
+    heard the target itself: it sends straight to it, one transmission. Else the one that caught
+    it over hops, else the one heard last, with a flood, since no way there is known. A relay is
+    online, relays, and is on the same command key as the target."""
+    relays = [
+        node
+        for node in nodes
+        if node.key != target.key and node.owner == target.owner and node.extra.get("relay") is True
+        and node.last_heard is not None and now - node.last_heard.timestamp() < ONLINE_SECS
+    ]  # fmt: skip
+    if not relays:
+        return None
+    caught = target.catcher.key if target.catcher is not None else None
+    best = max(relays, key=lambda node: (node.key == caught, node.last_heard, node.key))
+    return best, ROUTE_DIRECT if best.key == caught and target.catcher.hops == 0 else ROUTE_FLOOD

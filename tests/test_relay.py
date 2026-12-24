@@ -2,6 +2,8 @@
 
 import json
 import pathlib
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -159,3 +161,42 @@ def test_a_result_with_a_status_from_a_newer_relay_opens_and_impossible_lengths_
         with pytest.raises(mcc3.Refused) as refused:
             relay.open_forward_result(OWNER["fwd"], _result(**change))
         assert refused.value.outcome == "bad-fields"
+
+
+NOW = 1798150000
+
+
+def _node(key, ago=60, relays=True, owner="A", catcher=None):
+    heard = None if ago is None else datetime.fromtimestamp(NOW - ago, UTC)
+    return SimpleNamespace(key=key, owner=owner, extra={"relay": relays}, last_heard=heard, catcher=catcher)
+
+
+def _target(caught_by=None, hops=0):
+    catcher = SimpleNamespace(key=caught_by, hops=hops) if caught_by else None
+    node = _node("T", catcher=catcher)
+    node.extra = {}  # an announce does not say
+    return node
+
+
+@pytest.mark.parametrize(
+    ("target", "nodes", "want"),
+    [
+        (_target("near"), [_node("new", 1), _node("near", 900)], ("near", relay.ROUTE_DIRECT)),  # it heard the target itself
+        (_target("far", hops=2), [_node("new", 1), _node("far", 900)], ("far", relay.ROUTE_FLOOD)),
+        (_target("stranger"), [_node("old", 900), _node("new", 1)], ("new", relay.ROUTE_FLOOD)),
+        (_target(), [_node("old", 900), _node("new", 1)], ("new", relay.ROUTE_FLOOD)),
+        (_target("near"), [_node("near", relays=False), _node("new")], ("new", relay.ROUTE_FLOOD)),
+        (_target(), [_node("a", relay.ONLINE_SECS - 1)], ("a", relay.ROUTE_FLOOD)),
+        (_target(), [_node("a", relay.ONLINE_SECS)], None),  # gone quiet
+        (_target(), [_node("a", None)], None),  # never said when
+        (_target(), [_node("a", relays=False)], None),
+        (_target(), [_node("a", relays=None)], None),  # an announce or an old node does not say
+        (_target(), [_node("a", owner="B")], None),  # on another command key
+        (_target(), [_node("T")], None),  # itself
+        (_target(), [], None),
+    ],
+)
+def test_the_relay_is_the_node_that_heard_it_else_the_one_heard_last(target, nodes, want):
+    got = relay.pick(nodes, target, NOW)
+    assert (got and (got[0].key, got[1])) == want
+    assert relay.pick(nodes[::-1], target, NOW) == got  # whatever the order
