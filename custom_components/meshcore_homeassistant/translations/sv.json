@@ -166,7 +166,7 @@
   "services": {
     "send_command": {
       "name": "Skicka kommando",
-      "description": "Skickar ett kommando till en av dina noder med Wi-Fi, signerat och förseglat med din nyckel, och returnerar svaret. Ett kommando på spärrlistan (nycklar, inloggningsuppgifter, radion, position, sändningar, klockan, radering) nekas innan något skickas. Noden tar emot högst 50 kommandon i timmen.",
+      "description": "Skickar ett kommando till en av dina noder, signerat och förseglat med din nyckel, och returnerar svaret. En nod utan Wi-Fi nås över nätet genom en av dina noder med Wi-Fi som har relä på. Ett kommando på spärrlistan (nycklar, inloggningsuppgifter, radion, position, sändningar, klockan, radering) nekas innan något skickas. Noden tar emot högst 50 kommandon i timmen.",
       "fields": {
         "device_id": {
           "name": "Nod",

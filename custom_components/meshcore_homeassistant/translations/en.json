@@ -166,7 +166,7 @@
   "services": {
     "send_command": {
       "name": "Send command",
-      "description": "Sends one command to one of your nodes with Wi-Fi, signed and sealed with your key, and returns its answer. A command on the deny list (keys, credentials, the radio, position, transmissions, the clock, erase) is refused before anything is sent. The node takes at most 50 commands an hour.",
+      "description": "Sends one command to one of your nodes, signed and sealed with your key, and returns its answer. A node without Wi-Fi is reached over the mesh through one of your nodes with Wi-Fi that relays. A command on the deny list (keys, credentials, the radio, position, transmissions, the clock, erase) is refused before anything is sent. The node takes at most 50 commands an hour.",
       "fields": {
         "device_id": {
           "name": "Node",

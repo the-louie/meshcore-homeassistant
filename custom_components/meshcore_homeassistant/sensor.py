@@ -205,10 +205,12 @@ async def async_setup_entry(
                 continue
             added.add(unique_id)
             entities.append(LouSensor(hub, key, description, chemistry))
-        if node.source == SOURCE_ALIVE and f"{key}_{LAST_COMMAND.key}" not in added:
+        if f"{key}_{LAST_COMMAND.key}" not in added:
             added.add(f"{key}_{LAST_COMMAND.key}")
-            entities.extend(LouStatSensor(hub, key, description) for description in STATS)
             entities.append(LouLastCommandSensor(hub, key, LAST_COMMAND))
+        if node.source == SOURCE_ALIVE and f"{key}_stats" not in added:
+            added.add(f"{key}_stats")
+            entities.extend(LouStatSensor(hub, key, description) for description in STATS)
         if entities:
             async_add_entities(entities)
 

@@ -418,6 +418,14 @@ class Opener:
         """A command to node `key`, signed by this key and sealed under its K_cmd."""
         return seal_command(self._seed, key, self.cmd_key(key), counter, expiry, rid, command)
 
+    def forward_key(self, key: str) -> bytes:
+        """K_fwd for one relay: what seals a forward to it and opens its result."""
+        return relay.forward_key(self._secret(key), key)
+
+    def seal_request(self, key: str, counter: int, expiry: int, command: str, flags: int) -> bytes:
+        """A command to node `key` as a relay sends it over the mesh, signed by this key."""
+        return relay.seal_request(self._seed, key, relay.mesh_key(self._secret(key), key), counter, expiry, command, flags)
+
     def alive(self, key: str, payload) -> tuple[str, dict | None]:
         """`("ours", fields)`, `("empty", None)` for the will, `("foreign", None)` otherwise."""
         if not payload:
@@ -453,3 +461,6 @@ def newer(fields: dict, than: dict | None) -> bool:
     if not than:
         return True
     return (fields["boot"], fields["sequence"]) > (than.get("boot", -1), than.get("sequence", -1))
+
+
+from . import relay  # noqa: E402  relay builds on this module, so it comes last

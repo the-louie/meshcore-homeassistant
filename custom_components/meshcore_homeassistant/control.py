@@ -14,11 +14,17 @@ The counter is `max(now, highest known + 1)`: the highest this integration sent 
 or the highest the node's alive message says it accepted. It is the same scheme as mccontrol's,
 so mccontrol and Home Assistant can both command one node: each takes the time, and each
 learns the other's from the alive. It is stored before the command is sent.
+
+A node without Wi-Fi is reached through one of the owner's own nodes that relays (`lou/relay.py`):
+the signed command goes sealed inside a forward to `mcc/cmd/<RELAY KEY>`, the relay sends it once
+on the air, and the node's sealed answer comes back inside the relay's result. One press is one
+request: nothing is sent again by itself, and never to several nodes.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 import logging
@@ -31,7 +37,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SOURCE_ALIVE
-from .lou import commands, denylist, mcc3
+from .lou import commands, denylist, mcc3, relay
 
 if TYPE_CHECKING:
     from .hub import LouHub
@@ -41,6 +47,8 @@ _LOGGER = logging.getLogger(__name__)
 WAIT_SECS = 20.0  # then: no answer (W-69)
 RESTART_SECS = 100.0  # after WAIT_SECS, for a restarted node's new alive message (seen within 40 s of the press)
 TTL_SECS = 300  # mccontrol's default expiry
+RELAY_WAIT_SECS = 135.0  # the relay waits 120 s for the node's answer before it says there was none
+RELAY_TTL_SECS = 150  # a relay refuses an expiry more than 300 s ahead of its own clock
 PUBLISH_SECS = 10.0
 CLOCK_SET_AFTER = 1_700_000_000  # Home Assistant's clock is taken as unset before 2023-11
 STORE_VERSION = 1
@@ -64,6 +72,7 @@ class CommandResult:
     code: int | None = None
     reason: str = ""
     reply: str = ""
+    relay: str = ""  # the name of the node it was sent through, for a node without Wi-Fi
     counter: int | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -88,6 +97,7 @@ class CommandResult:
             "code_name": None if self.code is None else commands.code_name(self.code),
             "reason": self.reason,
             "reply": self.reply,
+            "relay": self.relay,
         }
 
 
@@ -105,9 +115,12 @@ class Commander:
         self._store = counter_store(hass, entry_id)
         self._counters: dict[str, int] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
-        self._pending: dict[tuple[str, int], tuple[bytes, asyncio.Future]] = {}
+        self._pending: dict[tuple[str, int], tuple[Callable[[bytes], dict], asyncio.Future]] = {}
+        self._paths: dict[tuple[str, str], tuple[int, bytes] | None] = {}
+        # (node, relay): the way the node's last answer came, or None when a direct send gave no answer
         self._pending_lock = threading.Lock()
         self.wait_secs = WAIT_SECS
+        self.relay_wait_secs = RELAY_WAIT_SECS
         self.restart_secs = RESTART_SECS
 
     # -- the counter -----------------------------------------------------------------------------
@@ -137,15 +150,20 @@ class Commander:
         node = self.hub.nodes.get(key)
         if node is None:
             return "no such node of yours"
-        if node.source != SOURCE_ALIVE:
-            return "the node has no Wi-Fi: commands over the mesh are not in this version"
         why = denylist.refusal(command)
         if why is not None:
             return why
         try:
-            mcc3.command_bytes(" ".join(command.split()))
+            data = mcc3.command_bytes(" ".join(command.split()))
         except mcc3.SealError as exc:
             return str(exc)
+        if node.source == SOURCE_ALIVE:
+            return None
+        if len(data) > relay.MAX_COMMAND:
+            return f"the node has no Wi-Fi, and over the mesh a command is at most {relay.MAX_COMMAND} bytes"
+        if relay.pick(self.hub.nodes.values(), node, time.time()) is None:
+            return ("the node has no Wi-Fi, and none of your nodes with Wi-Fi can relay to it now: one must have been "
+                    "heard in the last 40 minutes, with its relay set to own or any")
         return None
 
     async def send(self, key: str, command: str, signer: mcc3.Opener | None = None) -> CommandResult:
@@ -161,8 +179,11 @@ class Commander:
             return self._record(self._result(key, command, REFUSED, False, reason=why))
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:  # one at a time per node: a later counter must not arrive first
-            result = await self._send(key, command, signer or self.hub.signer(key))
-        if command == commands.REBOOT and result.outcome == NO_ANSWER and node is not None:
+            if node.source == SOURCE_ALIVE:
+                result = await self._send(key, command, signer or self.hub.signer(key))
+            else:
+                result = await self._send_relayed(key, command)
+        if command == commands.REBOOT and result.outcome == NO_ANSWER and node.source == SOURCE_ALIVE:
             if await self._restarted(key, node.boot):
                 result = replace(result, outcome=ANSWERED, reason="", reply="The node has restarted.")
         self._learn_relay(result)
@@ -182,7 +203,7 @@ class Commander:
             return self._result(key, command, REFUSED, False, reason=str(exc), counter=counter)
         future: asyncio.Future = self.hass.loop.create_future()
         with self._pending_lock:
-            self._pending[(key, counter)] = (k_cmd, future)
+            self._pending[(key, counter)] = (lambda payload: mcc3.open_result(k_cmd, payload), future)
         try:
             if not await self.hass.async_add_executor_job(self.hub.hand_over, mcc3.command_topic(key), payload):
                 return self._result(
@@ -212,9 +233,13 @@ class Commander:
                 self._pending.pop((key, counter), None)
         if signer.public_key == self.hub.signer(key).public_key:
             self.hub.on_its_key(key)  # a refusal says it as well as an OK: the answer opened
+        return self._answered(key, command, answer, counter)
+
+    def _answered(self, key: str, command: str, answer: dict, counter: int, **kw: Any) -> CommandResult:
+        """The node's own answer: it ran the command, or refused it."""
         code = answer["code"]
         if code == commands.OK:
-            return self._result(key, command, ANSWERED, True, code=code, reply=answer["reply"], counter=counter)
+            return self._result(key, command, ANSWERED, True, code=code, reply=answer["reply"], counter=counter, **kw)
         return self._result(
             key,
             command,
@@ -224,7 +249,80 @@ class Commander:
             reason=f"{commands.code_name(code)}: {commands.code_help(code)}".rstrip(": "),
             reply=answer["reply"],
             counter=counter,
+            **kw,
         )
+
+    async def _send_relayed(self, key: str, command: str) -> CommandResult:
+        """One request through one relay, which sends it once: along the way the node's last answer came
+        through this relay, if there was one. After a direct send without an answer the next is a flood."""
+        node = self.hub.nodes.get(key)
+        picked = relay.pick(self.hub.nodes.values(), node, time.time()) if node is not None else None
+        if picked is None:
+            return self._result(key, command, REFUSED, False, reason=self.check(key, command) or "no relay")
+        via, route = picked
+        async with self._locks.setdefault(f"relay {via.key}", asyncio.Lock()):  # a relay has one waiting at a time
+            return await self._forward(key, command, via, route)
+
+    async def _forward(self, key: str, command: str, via, route: int) -> CommandResult:
+        name, now = via.name or via.short, time.time()
+
+        def result(outcome: str, sent: bool, **kw: Any) -> CommandResult:
+            return self._result(key, command, outcome, sent, relay=name, **kw)
+
+        if now < CLOCK_SET_AFTER:
+            return result(REFUSED, False, reason="Home Assistant's clock is not set")
+        if not self.hub.connected:
+            return result(REFUSED, False, reason="not connected to the command broker")
+        signer = self.hub.signer(key)
+        way, path_len, path = (key, via.key), 0, b""
+        if way in self._paths:
+            route = relay.ROUTE_FLOOD if self._paths[way] is None else relay.ROUTE_DIRECT
+            path_len, path = self._paths[way] or (0, b"")
+        counter = await self.next_counter(key, now)
+        forwards = f"relay {via.key}"  # a count of its own: the relay keeps it apart from its commands
+        forward_counter = await self.next_counter(forwards, now)
+        k_fwd, expiry = signer.forward_key(via.key), int(now) + RELAY_TTL_SECS
+        flags = relay.FLAG_ZERO_HOP if route == relay.ROUTE_DIRECT and not path_len & 63 else 0
+        try:
+            body = signer.seal_request(key, counter, expiry, command, flags)
+            payload = relay.seal_forward(
+                k_fwd, via.key, forward_counter, expiry, self.hub.rid, key, route, body, path_len, path
+            )
+        except mcc3.SealError as exc:
+            return result(REFUSED, False, reason=str(exc), counter=counter)
+        future: asyncio.Future = self.hass.loop.create_future()
+        with self._pending_lock:
+            self._pending[(forwards, forward_counter)] = (lambda raw: relay.open_forward_result(k_fwd, raw), future)
+        try:
+            if not await self.hass.async_add_executor_job(self.hub.publish, mcc3.command_topic(via.key), payload):
+                return result(REFUSED, False, reason="the broker did not take the command", counter=counter)
+            got = await asyncio.wait_for(asyncio.shield(future), self.relay_wait_secs)
+        except TimeoutError:
+            return result(NO_ANSWER, True, counter=counter,
+                          reason=f"the relay {name} said nothing in {int(self.relay_wait_secs)} s; the node may still have run it")
+        finally:
+            with self._pending_lock:
+                self._pending.pop((forwards, forward_counter), None)
+        if got["status"] == relay.ANSWERED:
+            try:
+                answer = relay.open_response(signer.cmd_key(key), got["response"])
+            except mcc3.Refused:
+                answer = None
+            if answer is None or answer["counter"] != counter:
+                return result(NO_ANSWER, True, counter=counter,
+                              reason=f"{name} heard an answer that is not the node's; the node may still have run it")
+            if got["path_len"] is not None and len(got["path"]) <= relay.PATH_ROOM:
+                self._paths[way] = (got["path_len"], got["path"])
+            return self._answered(key, command, answer, counter, relay=name)
+        if got["status"] == relay.NO_ANSWER:
+            if route == relay.ROUTE_DIRECT:
+                self._paths[way] = None
+            else:
+                self._paths.pop(way, None)
+            return result(NO_ANSWER, True, counter=counter,
+                          reason=f"{name} sent it and heard no answer in two minutes; the node may still have run it")
+        why = relay.NOT_SENT.get(got["status"], f"it said {got['name'] or got['status']}")
+        return result(REFUSED, False, counter=counter, reason=f"{name} did not send it: {why}")
 
     def _record(self, result: CommandResult) -> CommandResult:
         self.hub.set_last_command(result)
@@ -334,9 +432,9 @@ class Commander:
         dropped."""
         with self._pending_lock:
             pending = list(self._pending.items())
-        for (_key, counter), (k_cmd, future) in pending:
+        for (_key, counter), (opened, future) in pending:
             try:
-                answer = mcc3.open_result(k_cmd, payload)
+                answer = opened(payload)
             except mcc3.Refused:
                 continue
             if answer["counter"] != counter:

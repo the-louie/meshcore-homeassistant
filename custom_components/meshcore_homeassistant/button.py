@@ -1,5 +1,6 @@
-"""Buttons of each node with Wi-Fi: reboot, send an advert, read the battery now, and refresh
-the node's counters, neighbours and relay mode. A node without Wi-Fi gets none in this version."""
+"""Buttons of each node: reboot, send an advert, read the battery now, and refresh the node's
+counters, neighbours and relay mode. A node without Wi-Fi has no Refresh: that is three commands, and
+each is sent over the mesh."""
 
 from __future__ import annotations
 
@@ -57,10 +58,11 @@ async def async_setup_entry(
 
     @callback
     def _new_node(key: str) -> None:
-        if key in added or hub.nodes[key].source != SOURCE_ALIVE:
-            return
-        added.add(key)
-        async_add_entities([LouButton(hub, key, description) for description in BUTTONS])
+        wifi = hub.nodes[key].source == SOURCE_ALIVE
+        new = [d for d in BUTTONS if (wifi or d.key != "refresh") and f"{key}_{d.key}" not in added]
+        added.update(f"{key}_{d.key}" for d in new)
+        if new:
+            async_add_entities([LouButton(hub, key, description) for description in new])
 
     for key in list(hub.nodes):
         _new_node(key)

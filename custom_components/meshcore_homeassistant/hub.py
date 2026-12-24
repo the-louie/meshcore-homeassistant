@@ -265,6 +265,7 @@ class LouHub:
             battery_mv=fields["battery_mv"] or None,  # 0: the board cannot read it
             last_heard=heard,
             catcher=catcher,
+            extra={"last_counter": fields["last_counter"]},
             owner=owner,
         )
 

@@ -43,6 +43,17 @@ STATUSES = (
     "answered", "no-answer", "off", "expired", "replay", "bad-body", "busy", "rate-limited", "clock-unset",
     "send-failed", "guest-cap", "guests-full", "target-cap",
 )  # fmt: skip
+# Why nothing was sent, for a person. Not here: a status from a newer relay.
+NOT_SENT = {
+    2: "relaying is off on it",
+    3: "it got the request too late, or its clock and Home Assistant's disagree",
+    4: "it has already seen a newer request; send again",
+    5: "it did not accept the request",
+    6: "it is waiting for the answer to another command; try again in two minutes",
+    7: "it has used its airtime for now; try again in a few minutes",
+    8: "it has no time yet; try again in a minute",
+    9: "it could not send right now; try again",
+}
 
 
 def mesh_key(secret: bytes, node_key_hex: str) -> bytes:

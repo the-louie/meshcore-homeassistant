@@ -73,16 +73,16 @@ async def _press(hass, key, what):
     await hass.services.async_call("button", "press", {ATTR_ENTITY_ID: _entity(hass, key, what, "button")}, blocking=True)
 
 
-async def test_a_wifi_node_gets_controls_and_a_node_without_wifi_none(hass, config_entry, mqtt_client, file_upload_ready):
+async def test_a_wifi_node_gets_all_controls_and_a_node_without_wifi_three_buttons(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client)
     await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE)))
     for what in ("reboot", "advert", "read_battery", "refresh"):
         assert _entity(hass, NODE, what, "button") is not None
-        assert _entity(hass, SOLAR, what, "button") is None
+        assert (_entity(hass, SOLAR, what, "button") is None) is (what == "refresh")  # three commands over the mesh
     assert _entity(hass, NODE, "relay", "select") is not None and _entity(hass, SOLAR, "relay", "select") is None
     for what in ("neighbours", "noise_floor", "packets_sent", "last_command"):
         assert hass.states.get(_entity(hass, NODE, what)).state == STATE_UNKNOWN
-        assert _entity(hass, SOLAR, what) is None
+        assert (_entity(hass, SOLAR, what) is None) is (what != "last_command")
 
 
 async def test_reboot_is_sealed_to_the_node_and_answered(hass, config_entry, mqtt_client, file_upload_ready):
@@ -346,7 +346,7 @@ async def test_the_deny_list_refuses_before_anything_is_sealed_or_sent(
     assert hass.states.get(_entity(hass, NODE, "last_command")).attributes["outcome"] == "refused"
 
 
-async def test_the_action_names_only_a_node_with_wifi_of_yours(hass, config_entry, mqtt_client, file_upload_ready):
+async def test_the_action_names_only_a_node_of_yours_that_can_be_reached(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client, {})
     await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE)))
     response = await _action(hass, node=SOLAR, command="ver")

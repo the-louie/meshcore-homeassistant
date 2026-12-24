@@ -34,7 +34,8 @@ with the node's own words when it gave any.
 No answer is not a refusal: the node may still have run the command. Within an hour of a key
 replacement the text also says when the node probably has the new key already.
 
-A node without Wi-Fi has sensors only in this version.
+A node without Wi-Fi has **Restart**, **Send advert**, **Read battery now** and **Last command** too. They need one
+of your nodes with Wi-Fi as a relay, see [Nodes without Wi-Fi](#nodes-without-wi-fi).
 
 A node with Wi-Fi sends a sealed alive message about every 15 minutes. A node without Wi-Fi
 (lou-21 and later) announces itself over the mesh every 12 to 23 hours; any lou-21 Observer
@@ -44,14 +45,26 @@ Nodes found later appear by themselves. Disable a device you do not want to see.
 
 ## Commanding your nodes
 
-From version 0.2.0 the integration uses your key to command your nodes with Wi-Fi. It sends a
+From version 0.2.0 the integration uses your key to command your nodes. It sends a
 command only when you press a button, change the relay or run one of the actions
 `meshcore_homeassistant.send_command` and `meshcore_homeassistant.replace_key`, never by itself. Each command goes to one node, over
 the broker, the way mccontrol sends it: signed with your key and sealed so that only that node
 can read it, and the answer sealed back to you. The broker sees neither the command nor the
 answer. The integration logs in with a throwaway key drawn at random, not with your key, so
-the broker does not learn who you are. Nothing is sent over the mesh, and nodes without Wi-Fi
-are not commanded in this version.
+the broker does not learn who you are.
+
+### Nodes without Wi-Fi
+
+A command to a node without Wi-Fi goes through one of your own nodes with Wi-Fi, which sends it over the mesh and
+returns the answer. The relay cannot read either of them. It must have been heard in the last 40 minutes, with its
+**Relay** set to own or any. The integration takes the node that heard the other one itself, else the one heard last.
+
+- One press is one transmission over the mesh, and one for the answer. A node further away than the relay's own
+  neighbours gets a flood within the relay's home region the first time; after an answer the way is known.
+- Nothing is sent again by itself. Without an answer in two minutes, press again: the next try goes the other way
+  (a flood after a direct one).
+- The relay limits what it sends, and says so when it has used its airtime for now.
+- A command is at most 57 bytes. There is no **Refresh**: it is three commands. Use `send_command` for the one you need.
 
 ### What is denied
 
@@ -93,6 +106,7 @@ response_variable: answer
 
 The response holds `outcome` (`answered`, `refused` or `no_answer`), `reply` (the node's
 answer), `code` and `code_name` (the node's result code), `reason` (why it was refused),
+`relay` (the node it was sent through, for a node without Wi-Fi),
 `sent`, `command`, `node` and `time`.
 
 ### Using mccontrol beside Home Assistant
