@@ -53,6 +53,14 @@ def _device_of(registry: dr.DeviceRegistry, key: str, entry_id: str) -> dr.Devic
     return registry.async_get_device(identifiers={(DOMAIN, key)})
 
 
+def _of_entry(device: dr.DeviceEntry, entry_id: str) -> bool:
+    """Whether the device is this entry's. `config_entries` stops working in Home Assistant
+    2027.10; older versions do not have its successor."""
+    if hasattr(device, "config_entry_id"):
+        return device.config_entry_id == entry_id
+    return entry_id in device.config_entries
+
+
 BOOK_BY = "ha"
 BOOK_WAIT_SECS = 2  # for the retained book after subscribing
 BOOK_WRITE_GAP_SECS = 60
@@ -329,7 +337,7 @@ class LouHub:
                 node = self.nodes.pop(key, None)
                 if node is not None:
                     self._hidden[key] = node
-                if device is not None and self.entry_id in device.config_entries and key != removing:
+                if device is not None and _of_entry(device, self.entry_id) and key != removing:
                     registry.async_remove_device(device.id)
                     self._removed_live.add(key)
                 continue

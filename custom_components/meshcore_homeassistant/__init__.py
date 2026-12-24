@@ -29,16 +29,23 @@ from homeassistant.loader import async_get_integration
 
 from .const import CONF_BOOK, CONF_OLD_KEYS, CONF_SEED, DOMAIN
 from .beacon_map import REFRESH, beacon_cache, regions_for
-from .control import Commander
+from .control import Commander, counter_store
 from .hub import LouHub, login_seed
 from .map_card import async_register_card, async_register_websocket
-from .rekey import sweep_backups
+from .rekey import has_backups, sweep_backups
 from .services import async_setup_services
 
 BOOK_CHECK = timedelta(hours=1)  # a book over 30 days old is written again
 BOOK_NOTICE = (
     "Your node list is kept sealed on the command server so your other mccontrol and Home Assistant see it; "
     "only your key opens it. Switch it off in this integration's options."
+)
+
+BACKUP_LEFT = (
+    "The integration is deleted, but a key backup file made by `replace_key` is still in `/config/www` "
+    "(`meshcore-key-….json`). It can be the only copy of your nodes' key: import it into mccontrol first if you "
+    "have not. Then delete the file; Home Assistant does it by itself only if it is not restarted within 24 hours "
+    "of the replacement."
 )
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SENSOR]
@@ -110,9 +117,14 @@ def book_store(hass: HomeAssistant, entry_id: str) -> Store:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LouConfigEntry) -> None:
-    """The entry deleted: its kept book goes too (the server's copy stays until it expires)."""
+    """The entry deleted: its kept book and counters go too (the server's copy of the book stays
+    until it expires). A key backup file is never deleted here: it can be the only copy of the key."""
     await book_store(hass, entry.entry_id).async_remove()
     hass.data.get(DOMAIN, {}).get("book_stores", {}).pop(entry.entry_id, None)
+    await counter_store(hass, entry.entry_id).async_remove()
+    if await hass.async_add_executor_job(has_backups, hass):
+        persistent_notification.async_create(hass, BACKUP_LEFT, title="MeshCore: a key backup file is left",
+                                             notification_id=f"{DOMAIN}_backup_left")
 
 
 async def async_remove_config_entry_device(hass: HomeAssistant, entry: LouConfigEntry, device: dr.DeviceEntry) -> bool:

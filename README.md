@@ -20,7 +20,7 @@ A node with Wi-Fi also has:
 
 | Entity | Notes |
 |---|---|
-| Reboot (button) | Sends `reboot` |
+| Restart (button) | Sends `reboot` |
 | Send advert (button) | Sends `advert` (lou-21 and later). The node sends at most one remote advert per 30 minutes and refuses more, saying when the next may go; a lou-20 node refuses it as not allowed |
 | Read battery now (button) | Sends `get sensors` and fills Battery voltage |
 | Refresh (button) | Sends `get stats`, `neighbors` and `get relay`, and fills the sensors below and the relay mode |
@@ -124,7 +124,8 @@ reason) or not tried.
 
 The new key is offered as an mccontrol key backup file, sealed with the passphrase you gave,
 through a download link in a notification. The file sits under `/config/www` with a random name
-and is deleted after 24 hours. **Import it into mccontrol (`mccontrol key import FILE`, or the
+and is deleted after 24 hours. If the link answers 404, restart Home Assistant once: it serves that
+folder only if the folder was there when it started. **Import it into mccontrol (`mccontrol key import FILE`, or the
 web app's Key page): mccontrol cannot command the nodes that moved until it has it.** A node
 Home Assistant has not seen when the action runs is not moved; it stays on the old key, which
 still opens its messages when they come.

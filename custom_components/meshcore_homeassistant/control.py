@@ -90,13 +90,18 @@ class CommandResult:
         }
 
 
+def counter_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, int]]:
+    """The last command counter per node of one entry."""
+    return Store(hass, STORE_VERSION, f"{DOMAIN}.{entry_id}.counters")
+
+
 class Commander:
     """Sends commands for one config entry, over its hub's connection."""
 
     def __init__(self, hass: HomeAssistant, hub: LouHub, entry_id: str) -> None:
         self.hass = hass
         self.hub = hub
-        self._store: Store[dict[str, int]] = Store(hass, STORE_VERSION, f"{DOMAIN}.{entry_id}.counters")
+        self._store = counter_store(hass, entry_id)
         self._counters: dict[str, int] | None = None
         self._locks: dict[str, asyncio.Lock] = {}
         self._pending: dict[tuple[str, int], tuple[bytes, asyncio.Future]] = {}

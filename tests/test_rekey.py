@@ -386,3 +386,38 @@ def test_a_sweep_deletes_only_old_backup_files(hass, tmp_path):
     os.utime(other, (day_ago, day_ago))
     rekey.sweep_backups(hass)
     assert not old.exists() and fresh.exists() and other.exists()
+
+
+async def test_deleting_the_entry_takes_its_counters_and_leaves_the_key_file(
+    hass, hass_storage, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a = Node(NODE_SEED)
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    response, _notify = await _replace(hass)
+    await hass.async_block_till_done()
+    counters = f"{DOMAIN}.{config_entry.entry_id}.counters"
+    assert counters in hass_storage
+    with patch("custom_components.meshcore_homeassistant.persistent_notification.async_create") as told:
+        await hass.config_entries.async_remove(config_entry.entry_id)
+        await hass.async_block_till_done()
+    assert counters not in hass_storage
+    assert (config_dir / "www" / response["backup_url"].rsplit("/", 1)[1]).exists(), "it can be the only copy"
+    assert "only copy" in told.call_args.args[1] and OWNER_SEED not in told.call_args.args[1]
+
+
+async def test_deleting_the_entry_without_a_key_file_says_nothing(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a = Node(NODE_SEED)
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    with patch("custom_components.meshcore_homeassistant.persistent_notification.async_create") as told:
+        await hass.config_entries.async_remove(config_entry.entry_id)
+        await hass.async_block_till_done()
+    told.assert_not_called()
+
+
+async def test_the_text_says_what_to_do_about_a_404(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    a = Node(NODE_SEED)
+    await _world(hass, config_entry, mqtt_client, a, solar=False)
+    _response, notify = await _replace(hass)
+    assert "404, restart Home Assistant" in notify.call_args.args[1]

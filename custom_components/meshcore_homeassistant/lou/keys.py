@@ -19,6 +19,11 @@ _A24 = 121665
 _B64URL = set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
 
 
+# The library loads its Ed25519 code at the first key. Done here, so that the file is read while
+# Home Assistant imports the integration (outside its event loop) and not at the first key.
+ECC.construct(curve="Ed25519", seed=bytes(32))
+
+
 class KeyFormatError(ValueError):
     """A key that is not one. Never carries the seed."""
 

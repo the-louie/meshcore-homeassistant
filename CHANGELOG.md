@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-beta.4
 
 - The owner's node book (W-42): Home Assistant reads and writes the sealed node list on the
   command server as a full peer of mccontrol, on its exact `mcc/book/<ID>` only, and stays
@@ -12,7 +12,10 @@
 - The spec is mccontrol-spec 52033ac (the book vectors; an invented name in a command example).
 - The command table and deny list are mccontrol-spec 725ead0: lou-22's `region client-default` and `region beacon`,
   and MeshCore 1.19's read-only password on the deny list. The vectors stay at 52033ac.
-- Devices are looked up the way Home Assistant 2027.8 requires.
+- Devices are looked up the way Home Assistant 2027.8 requires, and their entry the way 2027.10 does.
+- No file is read in Home Assistant's event loop at start-up any more (the warning "Detected blocking call to import_module").
+- Deleting the integration removes its command counters too, and says so when a key backup file is still in `/config/www`.
+- The text about a replaced key says what to do when the download link answers 404.
 
 ## 0.3.0-beta.3
 

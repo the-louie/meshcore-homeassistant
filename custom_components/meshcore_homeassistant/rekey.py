@@ -231,6 +231,11 @@ def sweep_backups(hass: HomeAssistant, now: float | None = None) -> None:
             continue
 
 
+def has_backups(hass: HomeAssistant) -> bool:
+    """Whether a key backup file is still in the folder. Executor."""
+    return any(Path(hass.config.path(BACKUP_DIR)).glob(f"{BACKUP_PREFIX}*.json"))
+
+
 def _notify(hass: HomeAssistant, entry, outcomes: list[NodeOutcome], public: str | None, url: str | None,
             not_seen: dict | None = None) -> None:
     words = {MOVED: "moved", NOT_REACHABLE: "not reachable", FAILED: "failed", NOT_TRIED: "not tried"}
@@ -248,7 +253,8 @@ def _notify(hass: HomeAssistant, entry, outcomes: list[NodeOutcome], public: str
             f"[Download its key backup file]({url}) and import it into mccontrol (`mccontrol key import FILE`, "
             "or the web app's Key page) with the passphrase you gave. **mccontrol cannot command the nodes that "
             "moved until it has this file; without it they are lost to mccontrol.** The link works for 24 hours, "
-            "then the file is deleted. Nodes that did not move stay on the old key, which Home Assistant keeps "
+            "then the file is deleted. If it answers 404, restart Home Assistant once and open it again. "
+            "Nodes that did not move stay on the old key, which Home Assistant keeps "
             "until no node uses it."
         )
     persistent_notification.async_create(
