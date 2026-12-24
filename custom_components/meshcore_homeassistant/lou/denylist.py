@@ -75,3 +75,9 @@ def refusal(command: str | None) -> str | None:
         if (low == verb) if exact else _boundary(text, verb):
             return None
     return MESSAGES["not_admitted"]
+
+
+def needs_uplink(command: str) -> bool:
+    """Whether the command is about Wi-Fi or MQTT, which a node without Wi-Fi answers `not-allowed`."""
+    low = " ".join(command.split()).lower()
+    return low in DATA["mesh"]["needs_uplink"] or re.match(re.escape(DATA["mesh"]["needs_uplink_slot_prefix"]) + r"[0-9]\.", low) is not None

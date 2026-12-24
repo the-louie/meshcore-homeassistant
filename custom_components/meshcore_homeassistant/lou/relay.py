@@ -37,22 +37,25 @@ BLOCK = 16  # the mesh hands a message over filled with zeros to this many bytes
 RESPONSE_MIN = 1 + mcc3.NONCE_LEN + 9 + mcc3.TAG_LEN
 
 ROUTE_DIRECT, ROUTE_FLOOD = 0, 1  # a flood stays within the relay's home region
-ANSWERED, NO_ANSWER = 0, 1
+ANSWERED, NO_ANSWER, REPLAY = 0, 1, 4
 ONLINE_SECS = 40 * 60  # a node with Wi-Fi says it is alive every 15 minutes: two may be lost
 STATUSES = (
     "answered", "no-answer", "off", "expired", "replay", "bad-body", "busy", "rate-limited", "clock-unset",
     "send-failed", "guest-cap", "guests-full", "target-cap",
 )  # fmt: skip
-# Why nothing was sent, for a person. Not here: a status from a newer relay.
+# Why nothing was sent, for a person. Not here: a status from a newer relay, and REPLAY, which a relay also
+# answers to the second copy of a forward that it did send.
 NOT_SENT = {
     2: "relaying is off on it",
     3: "it got the request too late, or its clock and Home Assistant's disagree",
-    4: "it has already seen a newer request; send again",
     5: "it did not accept the request",
     6: "it is waiting for the answer to another command; try again in two minutes",
     7: "it has used its airtime for now; try again in a few minutes",
     8: "it has no time yet; try again in a minute",
     9: "it could not send right now; try again",
+    10: "it has relayed all it may for this key today",
+    11: "it has relayed all it may for other owners' keys right now",
+    12: "it has relayed all it may to this node today",
 }
 
 

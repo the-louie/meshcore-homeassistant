@@ -161,7 +161,12 @@ class Commander:
             return None
         if len(data) > relay.MAX_COMMAND:
             return f"the node has no Wi-Fi, and over the mesh a command is at most {relay.MAX_COMMAND} bytes"
+        if denylist.needs_uplink(command):
+            return "the node has no Wi-Fi or MQTT, so it does not take this command"
         if relay.pick(self.hub.nodes.values(), node, time.time()) is None:
+            if any(relay.pick([other], replace(node, owner=other.owner), time.time()) for other in self.hub.nodes.values()):
+                return ("the node is on another command key than your nodes with Wi-Fi, and a relay takes only commands "
+                        "for its own key")
             return ("the node has no Wi-Fi, and none of your nodes with Wi-Fi can relay to it now: one must have been "
                     "heard in the last 40 minutes, with its relay set to own or any")
         return None
@@ -178,6 +183,9 @@ class Commander:
         if why is not None:
             return self._record(self._result(key, command, REFUSED, False, reason=why))
         lock = self._locks.setdefault(key, asyncio.Lock())
+        if lock.locked() and node.source != SOURCE_ALIVE:  # minutes each: presses in line would go out long after
+            return self._result(key, command, REFUSED, False,
+                                reason="another command to this node is still waiting for its answer, for two minutes at most")
         async with lock:  # one at a time per node: a later counter must not arrive first
             if node.source == SOURCE_ALIVE:
                 result = await self._send(key, command, signer or self.hub.signer(key))
@@ -259,9 +267,12 @@ class Commander:
         picked = relay.pick(self.hub.nodes.values(), node, time.time()) if node is not None else None
         if picked is None:
             return self._result(key, command, REFUSED, False, reason=self.check(key, command) or "no relay")
-        via, route = picked
-        async with self._locks.setdefault(f"relay {via.key}", asyncio.Lock()):  # a relay has one waiting at a time
-            return await self._forward(key, command, via, route)
+        async with self._locks.setdefault(f"relay {picked[0].key}", asyncio.Lock()):  # it has one waiting at a time
+            via, node = self.hub.nodes.get(picked[0].key), self.hub.nodes.get(key)
+            picked = relay.pick([via], node, time.time()) if via is not None and node is not None else None
+            if picked is None:
+                return self._result(key, command, REFUSED, False, reason="the relay can not be used any more; try again")
+            return await self._forward(key, command, *picked)
 
     async def _forward(self, key: str, command: str, via, route: int) -> CommandResult:
         name, now = via.name or via.short, time.time()
@@ -291,15 +302,28 @@ class Commander:
         except mcc3.SealError as exc:
             return result(REFUSED, False, reason=str(exc), counter=counter)
         future: asyncio.Future = self.hass.loop.create_future()
+        seen_before = threading.Event()
+
+        def opened(raw: bytes) -> dict:
+            """MQTT can deliver a forward twice, and the relay answers "replay" to the second copy, often before
+            the answer to the first is there. So that one does not count, and the wait goes on."""
+            got = relay.open_forward_result(k_fwd, raw)
+            if got["status"] == relay.REPLAY and got["counter"] == forward_counter:
+                seen_before.set()
+                raise mcc3.Refused("replay")
+            return got
+
         with self._pending_lock:
-            self._pending[(forwards, forward_counter)] = (lambda raw: relay.open_forward_result(k_fwd, raw), future)
+            self._pending[(forwards, forward_counter)] = (opened, future)
         try:
-            if not await self.hass.async_add_executor_job(self.hub.publish, mcc3.command_topic(via.key), payload):
-                return result(REFUSED, False, reason="the broker did not take the command", counter=counter)
+            if not await self.hass.async_add_executor_job(self.hub.hand_over, mcc3.command_topic(via.key), payload):
+                return result(REFUSED, False, reason="the command could not be sent", counter=counter)
             got = await asyncio.wait_for(asyncio.shield(future), self.relay_wait_secs)
         except TimeoutError:
+            said = "has already seen this request or a newer one" if seen_before.is_set() else "said nothing"
             return result(NO_ANSWER, True, counter=counter,
-                          reason=f"the relay {name} said nothing in {int(self.relay_wait_secs)} s; the node may still have run it")
+                          reason=f"the relay {name} {said}, and no answer came in {int(self.relay_wait_secs)} s; "
+                                 "the node may still have run it")
         finally:
             with self._pending_lock:
                 self._pending.pop((forwards, forward_counter), None)
@@ -321,8 +345,10 @@ class Commander:
                 self._paths.pop(way, None)
             return result(NO_ANSWER, True, counter=counter,
                           reason=f"{name} sent it and heard no answer in two minutes; the node may still have run it")
-        why = relay.NOT_SENT.get(got["status"], f"it said {got['name'] or got['status']}")
-        return result(REFUSED, False, counter=counter, reason=f"{name} did not send it: {why}")
+        if got["sent"] or got["status"] not in relay.NOT_SENT:
+            return result(NO_ANSWER, True, counter=counter,
+                          reason=f"{name} answered with status {got['status']}, unknown here; the node may still have run it")
+        return result(REFUSED, False, counter=counter, reason=f"{name} did not send it: {relay.NOT_SENT[got['status']]}")
 
     def _record(self, result: CommandResult) -> CommandResult:
         self.hub.set_last_command(result)

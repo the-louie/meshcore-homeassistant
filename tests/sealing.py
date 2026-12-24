@@ -168,9 +168,9 @@ def seal_response(k_cmd: bytes, counter: int, code: int, clock: int, reply: str)
 
 
 def seal_forward_result(relay_seed: str, command_key_hex: str, counter: int, status: int, response: bytes = b"",
-                        path_len: int = 0xFF, path: bytes = b"") -> str:
+                        path_len: int = 0xFF, path: bytes = b"", sent: int | None = None) -> str:
     k_fwd = relay.forward_key(keys.shared_secret(relay_seed, command_key_hex), keys.public_key_hex(relay_seed))
-    plain = struct.pack("<IBIBbB", counter, status, 1795000005, 1, 22, path_len) + _pad(path, 64)
+    plain = struct.pack("<IBIBbB", counter, status, 1795000005, int(status < 2) if sent is None else sent, 22, path_len) + _pad(path, 64)
     header = bytes([relay.KIND_FORWARD_RESULT]) + bytes(12)
     sealed, tag = mcc3._aead(k_fwd, bytes(12), header).encrypt_and_digest(
         _pad(plain + bytes([len(response)]) + response, 256))

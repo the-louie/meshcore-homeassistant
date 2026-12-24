@@ -63,6 +63,7 @@ returns the answer. The relay cannot read either of them. It must have been hear
   neighbours gets a flood within the relay's home region the first time; after an answer the way is known.
 - Nothing is sent again by itself. Without an answer in two minutes, press again: the next try goes the other way
   (a flood after a direct one).
+- One command at a time to each such node: a second press while the first waits is refused.
 - The relay limits what it sends, and says so when it has used its airtime for now.
 - A command is at most 57 bytes. There is no **Refresh**: it is three commands. Use `send_command` for the one you need.
 

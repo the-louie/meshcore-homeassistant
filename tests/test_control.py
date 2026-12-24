@@ -371,6 +371,16 @@ async def test_nothing_is_sent_when_not_connected_or_with_hass_clock_unset(hass,
     assert not mqtt_client.publish.called
 
 
+async def test_two_commands_to_a_wifi_node_take_turns(hass, config_entry, mqtt_client, file_upload_ready):
+    """The second waits seconds, not minutes as over the mesh, so it is not refused."""
+    hub, node = await _connected(hass, config_entry, mqtt_client, {"get name": (0, "> a")})
+    hub.commander.wait_secs = 0.2
+    first = hass.async_create_task(hub.commander.send(NODE, "ver"))
+    await asyncio.sleep(0.05)
+    assert (await hub.commander.send(NODE, "get name")).ok
+    assert (await first).outcome == control.NO_ANSWER and node.commands == ["ver", "get name"]
+
+
 async def test_a_command_the_client_has_no_room_for(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client, {})
     mqtt_client.publish.side_effect = lambda *a, **k: SimpleNamespace(rc=15)

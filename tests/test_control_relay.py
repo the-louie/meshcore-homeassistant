@@ -30,9 +30,9 @@ class FakeRelay:
     def __init__(self, hub, answers):
         self.hub, self.answers = hub, answers
         self.status, self.silent, self.path, self.response = None, False, None, None
+        self.replays, self.sent = 0, None  # "replay" said before the answer, and the result's own "sent" byte
         self.forwards: list[dict] = []
         self.heard: list[dict] = []
-        self.waiting = 0
 
     def publish(self, topic, payload, qos=0):
         assert topic == f"mcc/cmd/{NODE}" and qos == 1
@@ -54,8 +54,13 @@ class FakeRelay:
         response = self.response or seal_response(node_cmd_key(SOLAR_SEED, OWNER), request["counter"], code, 1795000005, reply)
         status = 0 if self.status is None else self.status
         path = self.path or (0xFF, b"")
-        sealed = seal_forward_result(NODE_SEED, OWNER, got["counter"], status, b"" if status else response, *path)
-        self.hub._on_message(None, None, SimpleNamespace(topic=self.hub.reply_topic, payload=sealed.encode(), retain=False))
+        self.say(*[(got["counter"], relay.REPLAY)] * self.replays)
+        self.say((got["counter"], status, b"" if status else response, *path, self.sent))
+
+    def say(self, *results):
+        for result in results:
+            sealed = seal_forward_result(NODE_SEED, OWNER, *result)
+            self.hub._on_message(None, None, SimpleNamespace(topic=self.hub.reply_topic, payload=sealed.encode(), retain=False))
 
 
 async def _bench(hass, config_entry, mqtt_client, answers=None, hops=0, flags=0x1A, caught_by=NODE, ago=60):
@@ -142,8 +147,8 @@ async def test_the_node_refuses_through_the_relay(hass, config_entry, mqtt_clien
         (2, "refused", False, "relaying is off on it"),
         (6, "refused", False, "waiting for the answer to another command"),
         (7, "refused", False, "used its airtime"),
-        (12, "refused", False, "it said target-cap"),
-        (99, "refused", False, "it said 99"),
+        (12, "refused", False, "all it may to this node today"),
+        (13, "no_answer", True, "status 13, unknown here; the node may still have run it"),
     ],
 )
 async def test_what_the_relay_says_is_told_and_nothing_is_sent_again(
@@ -157,11 +162,53 @@ async def test_what_the_relay_says_is_told_and_nothing_is_sent_again(
     assert notify.called and len(fake.forwards) == 1
 
 
+async def test_a_forward_that_arrived_twice_is_answered_by_its_first_copy(hass, config_entry, mqtt_client, file_upload_ready):
+    """MQTT may deliver it again. The relay says "replay" to the copy while the node is still working."""
+    hub, fake = await _bench(hass, config_entry, mqtt_client, {"ver": (0, "lou-24")})
+    fake.replays = 1
+    result = await hub.commander.send(SOLAR, "ver")
+    assert (result.outcome, result.reply) == ("answered", "lou-24")
+
+
+async def test_replay_alone_never_means_not_sent(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, fake = await _bench(hass, config_entry, mqtt_client)
+    fake.status, hub.commander.relay_wait_secs = relay.REPLAY, 0.01
+    result = await hub.commander.send(SOLAR, "ver")
+    assert (result.outcome, result.sent) == ("no_answer", True) and "already seen this request" in result.reason
+
+
+async def test_replay_for_an_earlier_forward_says_nothing_about_this_one(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, fake = await _bench(hass, config_entry, mqtt_client)
+    fake.answer = lambda got, _request: fake.say((got["counter"] - 1, relay.REPLAY))
+    hub.commander.relay_wait_secs = 0.01
+    assert "said nothing" in (await hub.commander.send(SOLAR, "ver")).reason
+
+
+async def test_a_known_refusal_that_says_it_sent_is_not_a_refusal(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, fake = await _bench(hass, config_entry, mqtt_client)
+    fake.status, fake.sent = 9, 1
+    assert (await hub.commander.send(SOLAR, "ver")).outcome == "no_answer"
+
+
+async def test_a_second_press_while_the_first_waits_is_refused_and_not_put_in_line(
+    hass, config_entry, mqtt_client, file_upload_ready
+):
+    hub, fake = await _bench(hass, config_entry, mqtt_client)
+    fake.silent, hub.commander.relay_wait_secs = True, 0.2
+    first = hass.async_create_task(hub.commander.send(SOLAR, "advert"))
+    await asyncio.sleep(0.05)
+    second = await hub.commander.send(SOLAR, "advert")
+    assert (second.outcome, second.sent) == ("refused", False) and "still waiting" in second.reason
+    assert (await first).outcome == "no_answer" and len(fake.forwards) == 1
+    fake.silent = False
+    assert (await hub.commander.send(SOLAR, "advert")).ok
+
+
 async def test_a_relay_that_says_nothing(hass, config_entry, mqtt_client, file_upload_ready):
     hub, fake = await _bench(hass, config_entry, mqtt_client)
     fake.silent, hub.commander.relay_wait_secs = True, 0.01
     result = await hub.commander.reboot(SOLAR)  # and no waiting for an alive message that never comes
-    assert (result.outcome, result.sent) == ("no_answer", True) and "SE-JKP-LOUTEST said nothing" in result.reason
+    assert (result.outcome, result.sent) == ("no_answer", True) and "SE-JKP-LOUTEST said nothing, and no answer" in result.reason
     assert not hub.commander._pending and len(fake.forwards) == 1
 
 
@@ -185,7 +232,14 @@ async def test_without_a_relay_nothing_is_sent_and_the_owner_is_told_what_is_nee
     assert not fake.forwards
 
 
-@pytest.mark.parametrize(("command", "says"), [("set name " + "x" * 49, "no Wi-Fi, and over the mesh a command is at most 57 bytes"), ("erase", ""), ("advert now", "")])
+async def test_a_node_on_another_key_than_the_relay_is_told_apart(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, fake = await _bench(hass, config_entry, mqtt_client)
+    hub.nodes[NODE] = replace(hub.nodes[NODE], owner="AB" * 32)
+    result = await hub.commander.send(SOLAR, "ver")
+    assert not result.sent and "on another command key" in result.reason and not fake.forwards
+
+
+@pytest.mark.parametrize(("command", "says"), [("ota update", "no Wi-Fi or MQTT"), ("set mqtt1.preset x", "no Wi-Fi or MQTT"), ("set name " + "x" * 49, "no Wi-Fi, and over the mesh a command is at most 57 bytes"), ("erase", ""), ("advert now", "")])
 async def test_what_a_node_would_not_take_over_the_mesh_is_not_sent(
     hass, config_entry, mqtt_client, file_upload_ready, command, says
 ):
@@ -213,14 +267,14 @@ async def test_two_nodes_behind_one_relay_take_turns(hass, config_entry, mqtt_cl
 
 async def test_a_relay_lost_while_waiting_for_its_turn(hass, config_entry, mqtt_client, file_upload_ready):
     hub, fake = await _bench(hass, config_entry, mqtt_client)
-    lock = hub.commander._locks.setdefault(SOLAR, asyncio.Lock())
+    lock = hub.commander._locks.setdefault(f"relay {NODE}", asyncio.Lock())
     await lock.acquire()
     waiting = hass.async_create_task(hub.commander.send(SOLAR, "ver"))
     await asyncio.sleep(0.02)
     hub.nodes[NODE] = replace(hub.nodes[NODE], last_heard=datetime.now(UTC) - timedelta(hours=1))
     lock.release()
     result = await waiting
-    assert (result.outcome, result.sent) == ("refused", False) and "can relay to it now" in result.reason
+    assert (result.outcome, result.sent) == ("refused", False) and "can not be used any more" in result.reason
     assert not fake.forwards
 
 
@@ -230,9 +284,9 @@ async def test_not_connected_clock_unset_or_not_taken_by_the_broker(hass, config
     with patch.object(control.relay, "pick", return_value=relayed), patch.object(control.time, "time", return_value=1000.0):
         result = await hub.commander.send(SOLAR, "ver")
     assert "clock" in result.reason and not result.sent
-    with patch.object(hub, "publish", return_value=False):
+    with patch.object(hub, "hand_over", return_value=False):
         result = await hub.commander.send(SOLAR, "ver")
-    assert (result.outcome, result.sent) == ("refused", False) and "broker" in result.reason
+    assert (result.outcome, result.sent) == ("refused", False) and "could not be sent" in result.reason
     hub.connected = False
     result = await hub.commander.send(SOLAR, "ver")
     assert "not connected" in result.reason and not fake.forwards and not hub.commander._pending
