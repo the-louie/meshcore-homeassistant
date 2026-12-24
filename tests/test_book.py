@@ -379,6 +379,65 @@ async def test_a_clock_that_was_ahead_does_not_hold_the_next_write(hass, config_
     await _stop(hass, config_entry)
 
 
+async def test_an_older_book_put_back_does_not_undo_a_removal(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    old = broker.server_book()
+    counter = hub.book_counter
+    now = int(time.time())
+    broker.peer_writes(doc({NODE: {"added": None, "removed": now + 5, "f": {}}}), counter + 1)
+    await _settle(hass)
+    assert not book.listed(hub.book_doc["nodes"][NODE])
+    broker.peer_writes(old, counter)   # rightly signed, but from before the removal
+    await _settle(hass)
+    assert not book.listed(broker.server_book()["nodes"][NODE]), "the removal is written back"
+    await _stop(hass, config_entry)
+
+
+@pytest.mark.parametrize(("since", "state"), [
+    (-1, "written"),    # the clock was ahead at the last write: not held
+    (0, "waiting"),     # the same second
+    (59, "waiting"),    # the last second of the minute
+    (60, "written"),    # the minute is over
+])
+async def test_the_minute_between_writes_at_its_limits(hass, config_entry, mqtt_client, file_upload_ready, since, state):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    hub.book_doc = book.merge(hub.book_doc, doc({SOLAR: {"added": 1796000000, "removed": None, "f": {}}}))
+    now = time.time()
+    hub.book_last_write = now - since
+    assert await hub.book_flush(now) == state
+    await _stop(hass, config_entry)
+
+
+async def test_a_write_the_server_does_not_take_is_tried_again(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    await _settle(hass)
+    assert hub._book_timer is None   # else a timer from before would do the retry this test is about
+    before, counter = broker.retained[hub.book_topic], hub.book_counter
+    hub.book_doc = book.merge(hub.book_doc, doc({SOLAR: {"added": 1796000000, "removed": None, "f": {}}}))
+    hub.book_last_write = 0.0   # the minute is over
+    with patch.object(hub, "publish", return_value=False):
+        assert await hub.book_flush() == "failed"
+    # nothing counts as written: the counter stands, and the next minute's try carries the change
+    assert broker.retained[hub.book_topic] == before and hub.book_counter == counter
+    await _settle(hass)
+    assert set(broker.server_book()["nodes"]) == {NODE, SOLAR}
+    await _stop(hass, config_entry)
+
+
+async def test_nothing_is_written_before_the_servers_book_is_read(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    hub.book_ready = False
+    assert await hub.book_flush() == "not-ready" and broker.server_book() is None
+    await _stop(hass, config_entry)
+
+
 async def test_a_book_too_big_is_told_once_and_the_servers_copy_stays(hass, config_entry, mqtt_client, file_upload_ready):
     hub, broker = await _start(hass, config_entry, mqtt_client)
     _alive(hub)
@@ -391,7 +450,11 @@ async def test_a_book_too_big_is_told_once_and_the_servers_copy_stays(hass, conf
     hub.book_last_write = 0.0
     with patch("homeassistant.components.persistent_notification.async_create") as told:
         assert await hub.book_flush() == "too-big"
-    assert "too big" in told.call_args.args[1] and told.call_args.kwargs["notification_id"].endswith("_book_too_big")
+        assert await hub.book_flush() == "too-big"
+    # Home Assistant replaces a notification that has the same id, so two tries still show the owner one message
+    assert "too big" in told.call_args.args[1]
+    assert {c.kwargs["notification_id"] for c in told.call_args_list} == {
+        f"meshcore_homeassistant_{config_entry.entry_id}_book_too_big"}
     assert broker.retained[hub.book_topic] == kept
     await _stop(hass, config_entry)
 
