@@ -31,7 +31,8 @@ A node with Wi-Fi also has:
 
 A button press or a relay change that is refused or gets no answer also makes a notification,
 with the node's own words when it gave any.
-No answer is not a refusal: the node may still have run the command.
+No answer is not a refusal: the node may still have run the command. Within an hour of a key
+replacement the text also says when the node probably has the new key already.
 
 A node without Wi-Fi has sensors only in this version.
 
@@ -143,7 +144,20 @@ safe as you keep the key file.
 
 ## Install
 
-The integration is installed through [HACS](https://hacs.xyz) as a custom repository:
+**Home Assistant 2026.11 and newer** has a [Marketplace](https://www.home-assistant.io/integrations/marketplace/)
+of its own. It needs a GitHub account connected, and an administrator:
+
+1. Go to **Settings**, **Marketplace**. The first time, read the warning and accept it.
+2. Choose **Add from link** (top right), paste `https://github.com/the-louie/meshcore-homeassistant` and select
+   **Add**. If it asks for a type, choose **Integration**.
+3. Open the integration's page, select **Install**, check the version and select **Install** again. To get a beta,
+   first turn on **Pre-release** for it: **Settings**, **Devices & services**, **Marketplace**, the integration's
+   device page.
+4. Restart Home Assistant.
+
+If you installed it with HACS before, the Marketplace takes it over by itself.
+
+**Home Assistant 2026.10 and older** uses [HACS](https://hacs.xyz):
 
 1. In Home Assistant, open **HACS**.
 2. Open the menu (three dots, top right) and choose **Custom repositories**.

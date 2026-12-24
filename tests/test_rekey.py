@@ -375,12 +375,17 @@ async def test_the_only_node_may_have_moved_without_a_word_and_is_not_lost(
     assert abs(kept[new]["kept_until"] - (time.time() + rekey.KEEP_SECS)) < 60
     path = config_dir / "www" / response["backup_url"].rsplit("/", 1)[1]
     assert keyfile.open_backup(json.loads(path.read_text()), PASSPHRASE).upper() == kept[new]["seed"].upper()
+    # While the node has not been heard on it, silence is explained; the replacement's own text is not.
+    assert "probably" not in _by_node(response)[NODE]["reason"] and kept[new]["offered"]
+    a.silent = {"get name"}
+    assert "probably has the new key" in (await hub.commander.send(NODE, "get name")).reason
     text = notify.call_args.args[1]
     assert response["backup_url"] in text and "may have taken" in text and "unchanged" in text
     assert notify.call_args.kwargs["title"] == "MeshCore: command key not replaced"
     a.silent = set()
     await hass.config_entries.async_reload(config_entry.entry_id)  # as after a restart
     hub = config_entry.runtime_data
+    assert hub.offered == {new}  # still known as an offer, not as a key a node was on
     hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
     mqtt_client.publish.side_effect = Broker(hub, a).publish
     await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()))
@@ -584,7 +589,7 @@ async def test_an_offered_key_from_long_ago_is_not_brought_back(hass, hass_stora
     await rekey.offer_store(hass, config_entry.entry_id).async_save(offered)
     await rekey.restore_offer(hass, config_entry, now=1_999_999_999)
     kept = config_entry.data[CONF_OLD_KEYS]
-    assert set(kept) == {offered["public"]}
+    assert set(kept) == {offered["public"]} and kept[offered["public"]]["offered"]
     # a node is found on it meanwhile: the next start must not empty that list
     data = {**config_entry.data, CONF_OLD_KEYS: {offered["public"]: {**kept[offered["public"]], "nodes": [NODE]}}}
     hass.config_entries.async_update_entry(config_entry, data=data)

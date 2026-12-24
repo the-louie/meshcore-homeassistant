@@ -222,7 +222,7 @@ async def restore_offer(hass: HomeAssistant, entry, now: float | None = None) ->
     old_keys = entry.data.get(CONF_OLD_KEYS) or {}
     if offered["public"] == entry.data.get(CONF_PUBLIC_KEY) or offered["public"] in old_keys:
         return
-    kept = {"seed": offered["seed"], "nodes": [], "kept_until": offered["kept_until"]}
+    kept = {"seed": offered["seed"], "nodes": [], "kept_until": offered["kept_until"], "offered": True}
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_OLD_KEYS: {**old_keys, offered["public"]: kept}})
 

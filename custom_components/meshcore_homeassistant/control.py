@@ -194,12 +194,20 @@ class Commander:
             try:
                 answer = await asyncio.wait_for(asyncio.shield(future), self.wait_secs)
             except TimeoutError:
+                reason = f"no answer in {int(self.wait_secs)} s; the node may still have run it"
+                # While replace_key runs it says itself what the silence means.
+                if not self.hub.rekeying and self.hub.may_have_a_new_key(key, now):
+                    reason = (
+                        f"no answer in {int(self.wait_secs)} s. The command key was just replaced, so the node probably "
+                        "has the new key already. Home Assistant finds it again at its next message, within about "
+                        "15 minutes"
+                    )
                 return self._result(
                     key,
                     command,
                     NO_ANSWER,
                     True,
-                    reason=f"no answer in {int(self.wait_secs)} s; the node may still have run it",
+                    reason=reason,
                     counter=counter,
                 )
         finally:

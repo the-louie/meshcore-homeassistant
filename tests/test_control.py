@@ -6,6 +6,7 @@ firmware does and answering on the reply topic named inside. Nothing touches the
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from types import SimpleNamespace
 import time
 from unittest.mock import patch
@@ -17,7 +18,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.meshcore_homeassistant import control
-from custom_components.meshcore_homeassistant.const import DOMAIN
+from custom_components.meshcore_homeassistant.const import DOMAIN, KEEP_SECS
 from custom_components.meshcore_homeassistant.lou import keys, mcc3
 
 from .conftest import OWNER, OWNER_SEED
@@ -446,3 +447,40 @@ async def test_the_advert_button_and_the_nodes_30_minute_limit(hass, config_entr
         await _press(hass, NODE, "advert")
     assert "not-allowed" in notify.call_args.args[1]
     assert node.commands == ["advert"] * 3
+
+
+@pytest.mark.parametrize(
+    ("node_on_it", "offered", "ago", "heard_after", "said"),
+    [
+        (True, False, 60, False, True),  # its key was replaced, and it has been silent since
+        (False, True, 60, False, True),  # a new key was offered, and it has been silent since
+        (True, False, 3599, False, True),  # the last second of the hour
+        (True, False, 3601, False, False),  # an hour on, an offer it did not take has lapsed
+        (True, False, 60, True, False),  # heard after the replacement: it is where we think it is
+        (False, False, 60, False, False),  # it moved: the replaced key is not its key any more
+        (True, True, 60, False, False),  # heard on the offered key: it is on the new one already
+    ],
+)
+async def test_silence_after_a_key_replacement_says_where_the_node_probably_is(
+    hass, config_entry, mqtt_client, file_upload_ready, node_on_it, offered, ago, heard_after, said
+):
+    now = int(time.time())
+    clock = now - 10 if heard_after else now - 7200
+    hub, _node = await _connected(hass, config_entry, mqtt_client, alive=dict(ALIVE, clock=clock))
+    hub.commander.wait_secs = 0.01
+    public = hub.nodes[NODE].owner if node_on_it else "AB" * 32
+    hub.kept_until[public] = now - ago + KEEP_SECS
+    hub.offered = {public} if offered else set()
+    result = await hub.commander.send(NODE, "get name")
+    assert result.outcome == "no_answer" and result.sent
+    assert ("probably has the new key" in result.reason) is said
+    assert ("the node may still have run it" in result.reason) is not said
+
+
+async def test_a_node_without_a_clock_or_not_known_gets_no_wrong_promise(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, _node = await _connected(hass, config_entry, mqtt_client)
+    now = time.time()
+    hub.kept_until[hub.nodes[NODE].owner] = now + KEEP_SECS
+    assert not hub.may_have_a_new_key("CD" * 32, now)
+    hub.nodes[NODE] = replace(hub.nodes[NODE], last_heard=None)  # a kept message whose node had no clock
+    assert hub.may_have_a_new_key(NODE, now)

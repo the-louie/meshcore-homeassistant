@@ -23,3 +23,4 @@ SIGNAL_BOOK_NODE = f"{DOMAIN}_book_node_{{entry_id}}"  # in the book, not heard 
 SIGNAL_NODE_UPDATED = f"{DOMAIN}_node_updated_{{entry_id}}_{{key}}"
 
 KEEP_SECS = 30 * 24 * 3600  # the replaced key stays this long even with no node seen on it
+OFFER_SECS = 3600  # a node drops an offered key it has not been addressed with after this long
