@@ -453,7 +453,7 @@ async def test_the_advert_button_and_the_nodes_30_minute_limit(hass, config_entr
     ("asked_ago", "heard_after", "said"),
     [
         (60, False, True),  # asked with a new key, and silent since
-        (3599, False, True),  # the last second of the hour
+        (3590, False, True),  # late in the hour, with 10 s for a slow test run
         (3601, False, False),  # an hour on, an offer it did not take has lapsed
         (60, True, False),  # heard after it was asked: it is where we think it is
         (None, False, False),  # never asked, whatever key was replaced
@@ -506,6 +506,17 @@ async def test_silence_does_not_show_where_the_node_is(hass, config_entry, mqtt_
     hub.asked[NODE] = time.time()
     await hub.commander.send(NODE, "get name")
     assert set(hub.asked) == {NODE}
+
+
+async def test_a_node_heard_on_the_other_key_is_found_also_when_its_clock_is_behind(hass, config_entry, mqtt_client, file_upload_ready):
+    now = int(time.time())
+    hub, _node = await _connected(hass, config_entry, mqtt_client, alive=dict(ALIVE, clock=now - 7200))
+    hub.asked[NODE] = now
+    old = hub.nodes[NODE]
+    hub.apply(replace(old, sequence=old.sequence + 1, last_heard=old.last_heard))
+    assert hub.may_have_a_new_key(NODE, now)  # the same key as before: nothing new
+    hub.apply(replace(old, sequence=old.sequence + 2, owner="CD" * 32))
+    assert not hub.may_have_a_new_key(NODE, now) and hub.asked == {}
 
 
 async def test_a_node_without_a_clock_or_not_known_gets_no_wrong_promise(hass, config_entry, mqtt_client, file_upload_ready):

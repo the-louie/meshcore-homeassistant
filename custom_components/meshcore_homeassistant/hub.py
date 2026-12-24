@@ -297,6 +297,8 @@ class LouHub:
         if node.extra.get("relay") is False:
             self.relay_mode.pop(node.key, None)  # switched on again it may be either
         self._track_owner(node)
+        if old is not None and old.owner != node.owner:
+            self.on_its_key(node.key)  # heard on the other key, also when the node's clock is behind
         waiter = self._waiters.get((node.key, node.owner))
         if waiter is not None:
             waiter.set()

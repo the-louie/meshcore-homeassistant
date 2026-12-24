@@ -692,10 +692,10 @@ def test_a_removal_the_server_has_not_heard_of_is_not_cut_away():
     assert oldest not in book.prune(mine)["nodes"]
     out = book.prune(mine, server)
     assert book.fits(out) and oldest in out["nodes"] and other not in out["nodes"]
-    # When not even that removal fits, nothing is written, and the owner is told.
-    full = {k: ({**e, "removed": None} if k != oldest else e) for k, e in many.items()}
-    with pytest.raises(book.TooBig):
-        book.prune(dict(mine, nodes=full), server)
+    # Many removed at once: as many as fit are told, the newest first, and the list is not too big.
+    listing = dict(server, nodes={k: {"added": 1} for k in many})
+    told = [e["removed"] for e in book.prune(mine, listing)["nodes"].values() if not book.listed(e)]
+    assert told and min(told) == 1000 + 240 - len(told)
 
 
 @pytest.mark.parametrize("text", ['"' + '\\"' * 150_000, '"' + '\\"' * 150_000 + "\\", "[" * 40 + '"]]'])

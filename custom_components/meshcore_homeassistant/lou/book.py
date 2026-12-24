@@ -360,9 +360,9 @@ def differs(mine, server):
 
 def prune(doc, server=None):
     """A copy that fits: first without the fields of removed nodes, then without the oldest removal
-    entries. A removal of a node that `server` still lists stays: without it the program that lists the
-    node would write it back for ever. TooBig when that does not fit; the caller then writes nothing and
-    says so."""
+    entries. A removal of a node that `server` still lists goes last: without it the program that lists
+    the node would write it back for ever. TooBig when even the listed nodes do not fit; the caller then
+    writes nothing and says so."""
     if fits(doc):
         return doc
     out = json.loads(canonical(doc))
@@ -372,8 +372,8 @@ def prune(doc, server=None):
     if fits(out):
         return out
     unheard = {key for key, entry in server["nodes"].items() if listed(entry)} if server else set()
-    for key in sorted(set(gone) - unheard, key=lambda k: (out["nodes"][k].get("removed") or 0, k)):
+    for key in sorted(gone, key=lambda k: (k in unheard, out["nodes"][k].get("removed") or 0, k)):
         del out["nodes"][key]
         if fits(out):
             return out
-    raise TooBig("the book is too big even without the old removals")
+    raise TooBig("the book is too big even without the removed nodes")
