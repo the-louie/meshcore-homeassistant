@@ -1,0 +1,10 @@
+# Test data, not secrets: made-up nodes, and the shared test vectors whose keys were made for the tests.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test keys and made-up nodes"
+paths = [
+  '''^tests/fixtures/beacon-nodes-jkg\.json$''',
+  '''^tests/vectors/(mcc3|malive|key-backup)-vectors\.json$''',
+]
