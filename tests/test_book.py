@@ -379,6 +379,48 @@ async def test_a_clock_that_was_ahead_does_not_hold_the_next_write(hass, config_
     await _stop(hass, config_entry)
 
 
+async def test_the_owners_latest_act_wins_over_a_clock_that_was_ahead(hass, config_entry, mqtt_client, file_upload_ready):
+    """A peer whose clock is five hours ahead added and named the node: a removal, a new name and
+    what the node says itself are later acts, so they must not be undone by its times."""
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    ahead = int(time.time()) + 18000
+    broker.peer_writes(doc({NODE: {"added": ahead, "removed": None,
+                                   "f": {"name": ["Wrong", ahead], "ver": ["old", ahead]}}}), ahead)
+    await hass.async_block_till_done()   # the peer's book is taken
+    hub.book_add(NODE, "Mast")
+    _alive(hub)
+    await _settle(hass)
+    fields = broker.server_book()["nodes"][NODE]["f"]
+    assert fields["name"] == ["Mast", ahead + 1]
+    assert fields["ver"][0] != "old" and fields["ver"][1] == ahead + 1
+    hub.book_remove(NODE)
+    await _settle(hass)
+    entry = broker.server_book()["nodes"][NODE]
+    assert entry["removed"] == ahead + 1 and not book.listed(entry)
+    await _stop(hass, config_entry)
+
+
+async def test_a_book_cut_to_size_is_written_once(hass, config_entry, mqtt_client, file_upload_ready):
+    """120 listed nodes and 120 removed ones do not fit: the oldest removals are left out. The
+    server's copy then differs from ours for good, which must not mean a write every minute."""
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    await _settle(hass)
+    many = {secrets.token_hex(32).upper(): {"added": 1, "removed": None if i < 120 else 1000 + i, "f": {}}
+            for i in range(240)}
+    hub.book_set(book.merge(hub.book_doc, doc(many)))
+    await _settle(hass)
+    assert len(broker.books) == 1 and len(broker.server_book()["nodes"]) < 240 == len(hub.book_doc["nodes"])
+    for _ in range(3):
+        hub.book_schedule()
+        await _settle(hass)
+    assert len(broker.books) == 1
+    # a change among the listed nodes is still written
+    hub.book_add(next(k for k, e in many.items() if e["removed"] is None), "Mast")
+    await _settle(hass)
+    assert len(broker.books) == 2
+    await _stop(hass, config_entry)
+
+
 async def test_an_older_book_put_back_does_not_undo_a_removal(hass, config_entry, mqtt_client, file_upload_ready):
     hub, broker = await _start(hass, config_entry, mqtt_client)
     _alive(hub)

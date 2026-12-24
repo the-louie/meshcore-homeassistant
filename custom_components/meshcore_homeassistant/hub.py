@@ -123,6 +123,12 @@ def best_catcher(catchers: list[dict], own: dict[str, str]) -> dict | None:
     return min(rows, key=lambda c: (c["key"] not in own, _catcher_hops(c), -c["snr"], -c["arrival"]))
 
 
+def _after(kept: Any, now: int) -> int:
+    """The time for a book field's new value: later than the one it replaces, also when that was
+    stamped by a clock that was ahead. The larger time wins a merge, so the change would be undone."""
+    return max(now, int(kept[1]) + 1) if book._stamped(kept) else now
+
+
 class LouHub:
     """One config entry's view of the broker: every node whose sealed message opens with the
     owner's command key."""
@@ -320,7 +326,7 @@ class LouHub:
             learned["ver"] = node.version
         learned["meshOnly"] = node.source == SOURCE_ANNOUNCE
         changed = {
-            name: [value, now]
+            name: [value, _after(fields.get(name), now)]
             for name, value in learned.items()
             if not (book._stamped(fields.get(name)) and fields[name][0] == value)
         }
@@ -387,7 +393,9 @@ class LouHub:
     def book_remove(self, key: str) -> None:
         """The owner removed the node's device in Home Assistant: a removal in the book."""
         entry = self.book_doc["nodes"].get(key) or {"added": None, "removed": None, "f": {}}
-        doc = {**self.book_doc, "nodes": {**self.book_doc["nodes"], key: {**entry, "removed": int(time.time())}}}
+        # the owner's latest act wins, also over an add from a peer whose clock is ahead
+        removed = max(int(time.time()), (entry.get("added") or 0) + 1, entry.get("removed") or 0)
+        doc = {**self.book_doc, "nodes": {**self.book_doc["nodes"], key: {**entry, "removed": removed}}}
         self._removed_live.add(key)
         self.book_set(book.merge(self.book_doc, doc), removing=key)
 
@@ -400,7 +408,7 @@ class LouHub:
         added = max(now, (removed + 1) if isinstance(removed, int) else 0, entry.get("added") or 0)
         fields = entry.get("f") if isinstance(entry.get("f"), dict) else {}
         if name:
-            fields = {**fields, "name": [name, now]}
+            fields = {**fields, "name": [name, _after(fields.get("name"), now)]}
         doc = {**self.book_doc, "nodes": {**self.book_doc["nodes"], key: {**entry, "added": added, "f": fields}}}
         self.book_set(book.merge(self.book_doc, doc))
 
@@ -420,7 +428,11 @@ class LouHub:
         server = self.book_server
         if server is None:
             return bool(self.book_doc["nodes"])
-        return not book.same(self.book_doc, server) or now - int(server.get("at") or 0) > BOOK_REWRITE_SECS
+        try:  # what was written is the book cut to size: cut ours the same way, with the server's `at` and `by`
+            wanted = book.prune({**self.book_doc, "at": server.get("at"), "by": server.get("by")})
+        except book.TooBig:
+            return True  # the write tells the owner
+        return not book.same(wanted, server) or now - int(server.get("at") or 0) > BOOK_REWRITE_SECS
 
     @callback
     def book_schedule(self) -> None:
