@@ -267,6 +267,7 @@ class LouHub:
         if not self._book_listed(node.key):
             self._book_evidence(node, self._hidden.get(node.key))
             self._hidden[node.key] = node
+            self._track_owner(node)  # the owner may add it back: its key must still be here
             return
         old = self.nodes.get(node.key)
         if old is not None:
@@ -526,6 +527,10 @@ class LouHub:
             for public, nodes in self.old_nodes.items()
             if public in self.openers
         }
+
+    def hidden_nodes(self) -> list[NodeState]:
+        """Nodes removed from the owner's list and heard since the start."""
+        return list(self._hidden.values())
 
     def withdraw_key(self, public: str) -> None:
         """An offered key that no node can have taken."""

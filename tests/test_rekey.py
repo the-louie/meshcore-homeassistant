@@ -195,8 +195,10 @@ async def test_every_wifi_node_moves_and_the_old_key_stays_for_the_one_without(
     assert "not seen yet: stays on the old key (0 known" in text and "30 days" in text
 
     # never shown or logged: the new seed, nor the old one
+    # (the test harness's own storage prints what is saved; Home Assistant's does not)
+    logged = "\n".join(r.getMessage() for r in caplog.records if not r.name.startswith("pytest_homeassistant"))
     for secret in (data[CONF_SEED], OWNER_SEED):
-        for where in (json.dumps(response), text, caplog.text):
+        for where in (json.dumps(response), text, logged):
             assert secret.lower() not in where.lower()
 
     # after the reload commands are signed by the new key; the node without Wi-Fi is on the old
@@ -398,6 +400,130 @@ async def test_the_new_key_is_kept_and_on_file_before_a_node_is_asked(
     assert seen == [({response["public_key"]}, 1)] * 2
 
 
+class NoReceipt(Broker):
+    """The connection drops as the confirm goes out: the client reports no receipt, but it has the
+    message in its queue and sends it when it is connected again."""
+
+    def __init__(self, hub, *nodes):
+        super().__init__(hub, *nodes)
+        self.queued = []
+
+    def publish(self, topic, payload, qos=0, retain=False):
+        if topic.startswith("mcc/cmd/") and next(iter(self.nodes.values())).waiting is not None:
+            self.queued.append((topic, payload))
+            return SimpleNamespace(rc=0, wait_for_publish=lambda timeout=None: None, is_published=lambda: False)
+        return super().publish(topic, payload, qos, retain)
+
+    def reconnect(self):
+        for topic, payload in self.queued:
+            super().publish(topic, payload)
+
+
+async def test_a_confirm_the_client_sends_later_does_not_lose_the_key(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a = Node(NODE_SEED, name="A")
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    broker = NoReceipt(hub, a)
+    mqtt_client.publish.side_effect = broker.publish
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05):
+        response, _notify = await _replace(hass)
+    new = response["new_key_kept"]
+    assert a.owner == OWNER and a.waiting == new and len(broker.queued) == 1
+    broker.reconnect()   # the queued confirm arrives, and the node takes the new key
+    await hass.async_block_till_done()
+    assert a.owner == new and hub.nodes[NODE].owner == new
+    assert keys.public_key_hex(config_entry.data[CONF_OLD_KEYS][new]["seed"]) == new
+    assert (config_dir / "www" / response["backup_url"].rsplit("/", 1)[1]).exists()
+
+
+async def test_a_confirm_that_was_never_handed_over_takes_the_offer_back(
+    hass, hass_storage, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """The connection is gone before the confirm is sealed: no node can have the new key."""
+    a = Node(NODE_SEED, name="A")
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    broker = Broker(hub, a)
+
+    def publish(topic, payload, **kw):
+        info = broker.publish(topic, payload, **kw)
+        hub.connected = a.waiting is None
+        return info
+
+    mqtt_client.publish.side_effect = publish
+    response, _notify = await _replace(hass)
+    assert not response["key_replaced"] and "new_key_kept" not in response
+    assert "offer lapses" in _by_node(response)[NODE]["reason"]
+    assert set(hub.openers) == {OWNER} and CONF_OLD_KEYS not in config_entry.data
+    assert f"{DOMAIN}.{config_entry.entry_id}.offered_key" not in hass_storage
+    assert list((config_dir / "www").glob("*.json")) == []
+
+
+async def test_the_new_key_survives_a_power_cut_before_the_entry_is_saved(
+    hass, hass_storage, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a = Node(NODE_SEED, name="A")
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    broker, on_disk = Broker(hub, a), []
+    name = f"{DOMAIN}.{config_entry.entry_id}.offered_key"
+
+    def publish(topic, payload, **kw):
+        if topic.startswith("mcc/cmd/"):
+            on_disk.append(hass_storage.get(name, {}).get("data", {}).get("public"))
+        return broker.publish(topic, payload, **kw)
+
+    mqtt_client.publish.side_effect = publish
+    before = dict(config_entry.data)
+    response, _notify = await _replace(hass)
+    new = response["public_key"]
+    assert on_disk == [new, new], "on disk before the offer and before the confirm"
+    # what the next start finds: the entry as it was before, and the offered key in its own store
+    hass.config_entries.async_update_entry(config_entry, data=before, unique_id=OWNER)
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    hub = config_entry.runtime_data
+    assert set(hub.openers) == {OWNER, new}
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()))
+    assert hub.nodes[NODE].owner == new and config_entry.data[CONF_OLD_KEYS][new]["nodes"] == [NODE]
+
+
+async def test_an_offered_key_from_long_ago_is_not_brought_back(hass, hass_storage, config_entry):
+    config_entry.add_to_hass(hass)
+    seed = "11" * 32
+    offered = {"public": keys.public_key_hex(seed), "seed": seed, "kept_until": 2_000_000_000}
+    await rekey.offer_store(hass, config_entry.entry_id).async_save(offered)
+    await rekey.restore_offer(hass, config_entry, now=2_000_000_000)
+    assert CONF_OLD_KEYS not in config_entry.data
+    assert f"{DOMAIN}.{config_entry.entry_id}.offered_key" not in hass_storage
+    # one second earlier it still counts, and a second start changes nothing more
+    await rekey.offer_store(hass, config_entry.entry_id).async_save(offered)
+    await rekey.restore_offer(hass, config_entry, now=1_999_999_999)
+    kept = config_entry.data[CONF_OLD_KEYS]
+    assert set(kept) == {offered["public"]}
+    # a node is found on it meanwhile: the next start must not empty that list
+    data = {**config_entry.data, CONF_OLD_KEYS: {offered["public"]: {**kept[offered["public"]], "nodes": [NODE]}}}
+    hass.config_entries.async_update_entry(config_entry, data=data)
+    await rekey.restore_offer(hass, config_entry, now=1_999_999_999)
+    assert dict(config_entry.data) == data
+
+
+async def test_a_node_removed_from_the_list_keeps_its_key(hass, config_entry, mqtt_client, file_upload_ready, config_dir):
+    """The owner can add it back, so a replaced key it is heard on is not dropped after 30 days."""
+    a = Node(NODE_SEED, name="A", silent={"ver"}, alive_after=False)
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    hub.commander.wait_secs = 0.05
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05):
+        response, _notify = await _replace(hass)
+    new = response["new_key_kept"]
+    hub.book_remove(NODE)
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()))
+    assert NODE not in hub.nodes and hub.old_nodes[new] == {NODE}
+    assert not hub._drop_unused_keys(time.time() + 31 * 24 * 3600) and new in hub.openers
+    # and the next replacement keeps it too, though the node is not on the list
+    hub.old_nodes[new] = set()
+    kept = rekey._kept_keys(hub, "AB" * 32, set(), time.time() + 31 * 24 * 3600)
+    assert kept[new]["nodes"] == [NODE]
+
+
 async def test_no_node_is_asked_when_the_backup_cannot_be_written(
     hass, config_entry, mqtt_client, file_upload_ready, config_dir
 ):
@@ -482,7 +608,7 @@ async def test_deleting_the_entry_takes_its_counters_and_leaves_the_key_file(
     with patch("custom_components.meshcore_homeassistant.persistent_notification.async_create") as told:
         await hass.config_entries.async_remove(config_entry.entry_id)
         await hass.async_block_till_done()
-    assert counters not in hass_storage
+    assert counters not in hass_storage and f"{DOMAIN}.{config_entry.entry_id}.offered_key" not in hass_storage
     assert (config_dir / "www" / response["backup_url"].rsplit("/", 1)[1]).exists(), "it can be the only copy"
     assert "only copy" in told.call_args.args[1] and OWNER_SEED not in told.call_args.args[1]
 

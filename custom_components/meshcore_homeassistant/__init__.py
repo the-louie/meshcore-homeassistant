@@ -32,7 +32,7 @@ from .beacon_map import REFRESH, beacon_cache, regions_for
 from .control import Commander, counter_store
 from .hub import LouHub, login_seed
 from .map_card import async_register_card, async_register_websocket
-from .rekey import has_backups, sweep_backups
+from .rekey import has_backups, offer_store, restore_offer, sweep_backups
 from .services import async_setup_services
 
 BOOK_CHECK = timedelta(hours=1)  # a book over 30 days old is written again
@@ -64,6 +64,7 @@ async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
+    await restore_offer(hass, entry)
     hub = LouHub(
         hass,
         entry.entry_id,
@@ -126,6 +127,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: LouConfigEntry) -> None
     await book_store(hass, entry.entry_id).async_remove()
     hass.data.get(DOMAIN, {}).get("book_stores", {}).pop(entry.entry_id, None)
     await counter_store(hass, entry.entry_id).async_remove()
+    await offer_store(hass, entry.entry_id).async_remove()
     if await hass.async_add_executor_job(has_backups, hass):
         persistent_notification.async_create(hass, BACKUP_LEFT, title="MeshCore: a key backup file is left",
                                              notification_id=f"{DOMAIN}_backup_left")

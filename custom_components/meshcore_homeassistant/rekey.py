@@ -4,8 +4,9 @@ mccontrol-spec `docs/protocol.md` section 13, as mccontrol-cli's `rekey.py` does
 made autonomous:
 
 1. A new seed is drawn here. It is never logged, shown or returned. Before any node is asked,
-   its backup file (5) is written and the entry keeps it beside the key in use: a node can take
-   the new key without its answer coming back, and Home Assistant can stop halfway.
+   its backup file (5) is written, a store of its own has it on disk, and the entry keeps it beside
+   the key in use: a node can take the new key without its answer coming back, and Home Assistant
+   can stop halfway, also in the second before it saves the entry.
 2. One node at a time, each node with Wi-Fi gets `rekey <new public key>` signed by the key it
    is on; the new key then waits on the node for 60 minutes. A harmless command (`ver`) signed
    by the new key follows: it completes the takeover, and its answer must open under the new
@@ -38,6 +39,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components import persistent_notification
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.storage import Store
 
 from .const import CONF_OLD_KEYS, CONF_PUBLIC_KEY, CONF_SEED, DOMAIN, SOURCE_ALIVE
 from .control import ANSWERED, NO_ANSWER
@@ -97,7 +99,7 @@ async def _move(hub, opener: mcc3.Opener, key: str, name: str) -> NodeOutcome:
     waiter = hub.waiter(key, opener.public_key)
     try:
         confirmed = await commander.send(key, CONFIRM_COMMAND, signer=opener)
-        if not confirmed.sent:
+        if confirmed.counter is None:  # refused before it was sealed; past that the client may send it yet
             return NodeOutcome(key, name, FAILED, f"the new key was offered but not used: {confirmed.reason}. "
                                                   "The node stays on its key; the offer lapses in 60 minutes.")
         try:
@@ -144,7 +146,9 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
             except OSError as exc:
                 raise RekeyError(f"the key backup file could not be written ({exc.strerror}); no node was asked") from None
             _schedule_delete(hass, _backup_path(hass, url))
-            hub.offer_key(opener, time.time() + KEEP_SECS)
+            until = time.time() + KEEP_SECS
+            await offer_store(hass, entry.entry_id).async_save({"public": public, "seed": seed, "kept_until": int(until)})
+            hub.offer_key(opener, until)
             _keep(hass, entry, hub)
         stopped = False
         for i, node in enumerate(wifi):
@@ -170,6 +174,7 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
             if url is not None:
                 hub.withdraw_key(public)
                 _keep(hass, entry, hub)
+                await offer_store(hass, entry.entry_id).async_remove()
                 await hass.async_add_executor_job(_unlink, _backup_path(hass, url))
             _notify(hass, entry, outcomes, None, None)
             return response
@@ -191,6 +196,31 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         hub.rekeying = False
 
 
+def offer_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """The key last offered to the nodes, on disk before the first of them is asked: Home Assistant
+    saves the entry a second after a change, and a node can take the key within it."""
+    return Store(hass, 1, f"{DOMAIN}.{entry_id}.offered_key", private=True)
+
+
+async def restore_offer(hass: HomeAssistant, entry, now: float | None = None) -> None:
+    """At the start: an offered key the entry does not have goes back into it. The store goes when
+    the key's 30 days are over; the entry decides from then on."""
+    store = offer_store(hass, entry.entry_id)
+    offered = await store.async_load()
+    if not offered:
+        return
+    now = time.time() if now is None else now
+    if now >= offered["kept_until"]:
+        await store.async_remove()
+        return
+    old_keys = entry.data.get(CONF_OLD_KEYS) or {}
+    if offered["public"] == entry.data.get(CONF_PUBLIC_KEY) or offered["public"] in old_keys:
+        return
+    kept = {"seed": offered["seed"], "nodes": [], "kept_until": offered["kept_until"]}
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_OLD_KEYS: {**old_keys, offered["public"]: kept}})
+
+
 def _keep(hass: HomeAssistant, entry, hub) -> None:
     """The keys the hub keeps beside the one in use, into the entry."""
     data = {k: v for k, v in entry.data.items() if k != CONF_OLD_KEYS}
@@ -210,12 +240,13 @@ def _kept_keys(hub, new_public: str, moved: set[str], now: float) -> dict[str, d
     own time lasts."""
     out: dict[str, dict[str, Any]] = {}
     previous = hub.opener.public_key
+    known = [*hub.nodes.values(), *hub.hidden_nodes()]  # one removed from the list still has its key
     for public, opener in hub.openers.items():
         if public == new_public:
             continue
-        nodes = {n.key for n in hub.nodes.values() if n.owner == public} | hub.old_nodes.get(public, set())
+        nodes = {n.key for n in known if n.owner == public} | hub.old_nodes.get(public, set())
         nodes -= moved
-        nodes -= {n.key for n in hub.nodes.values() if n.owner and n.owner != public}
+        nodes -= {n.key for n in known if n.owner and n.owner != public}
         until = now + KEEP_SECS if public == previous else hub.kept_until.get(public, 0)
         if nodes or until > now:
             out[public] = {"seed": opener.seed, "nodes": sorted(nodes), "kept_until": int(until)}
