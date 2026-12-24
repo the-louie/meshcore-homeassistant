@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
 import time
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -249,33 +248,16 @@ async def test_what_a_node_would_not_take_over_the_mesh_is_not_sent(
     assert (await hub.commander.send(SOLAR, "set name " + "x" * 48)).ok  # 57 bytes
 
 
-async def test_two_nodes_behind_one_relay_take_turns(hass, config_entry, mqtt_client, file_upload_ready):
-    """A relay has one command waiting at a time and answers "busy" to a second."""
+async def test_a_second_node_behind_a_waiting_relay_is_refused_and_not_put_in_line(
+    hass, config_entry, mqtt_client, file_upload_ready
+):
+    """A relay has one command waiting at a time. In line, the last of many would go out long after its press."""
     hub, fake = await _bench(hass, config_entry, mqtt_client)
-    fake.silent = True
-    other = "EF" * 32
-    hub.nodes[other] = replace(hub.nodes[SOLAR], key=other)
-    lock = hub.commander._locks.setdefault(f"relay {NODE}", asyncio.Lock())
-    await lock.acquire()
-    waiting = hass.async_create_task(hub.commander.send(SOLAR, "ver"))
-    await asyncio.sleep(0.02)
+    async with hub.commander._locks.setdefault(f"relay {NODE}", asyncio.Lock()):
+        result = await hub.commander.send(SOLAR, "ver")
+    assert (result.outcome, result.sent) == ("refused", False) and "another node's answer" in result.reason
     assert not fake.forwards
-    fake.silent = False
-    lock.release()
-    assert (await waiting).ok
-
-
-async def test_a_relay_lost_while_waiting_for_its_turn(hass, config_entry, mqtt_client, file_upload_ready):
-    hub, fake = await _bench(hass, config_entry, mqtt_client)
-    lock = hub.commander._locks.setdefault(f"relay {NODE}", asyncio.Lock())
-    await lock.acquire()
-    waiting = hass.async_create_task(hub.commander.send(SOLAR, "ver"))
-    await asyncio.sleep(0.02)
-    hub.nodes[NODE] = replace(hub.nodes[NODE], last_heard=datetime.now(UTC) - timedelta(hours=1))
-    lock.release()
-    result = await waiting
-    assert (result.outcome, result.sent) == ("refused", False) and "can not be used any more" in result.reason
-    assert not fake.forwards
+    assert (await hub.commander.send(SOLAR, "ver")).ok
 
 
 async def test_not_connected_clock_unset_or_not_taken_by_the_broker(hass, config_entry, mqtt_client, file_upload_ready):

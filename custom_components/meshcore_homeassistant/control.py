@@ -267,11 +267,12 @@ class Commander:
         picked = relay.pick(self.hub.nodes.values(), node, time.time()) if node is not None else None
         if picked is None:
             return self._result(key, command, REFUSED, False, reason=self.check(key, command) or "no relay")
-        async with self._locks.setdefault(f"relay {picked[0].key}", asyncio.Lock()):  # it has one waiting at a time
-            via, node = self.hub.nodes.get(picked[0].key), self.hub.nodes.get(key)
-            picked = relay.pick([via], node, time.time()) if via is not None and node is not None else None
-            if picked is None:
-                return self._result(key, command, REFUSED, False, reason="the relay can not be used any more; try again")
+        lock = self._locks.setdefault(f"relay {picked[0].key}", asyncio.Lock())
+        if lock.locked():  # it has one waiting at a time, for minutes: a line of commands would go out long after
+            return self._result(key, command, REFUSED, False,
+                                reason=f"{picked[0].name or picked[0].short} is waiting for another node's answer, for two "
+                                       "minutes at most; try again then")
+        async with lock:
             return await self._forward(key, command, *picked)
 
     async def _forward(self, key: str, command: str, via, route: int) -> CommandResult:
