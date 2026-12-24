@@ -29,3 +29,16 @@ Approved. 311 tests pass, 94 % of lines and branches together (`__init__.py` 98 
 
 Not measured: Home Assistant 2026.12 itself, since the test package here is 2026.2.3. The test Home Assistant repeats the two faults
 with this version.
+
+## [QA Architect] Second test round, with a real node
+
+A real node (LOUTEST) and Home Assistant 2026.12.2 showed three more, each closed with tests (317 in all, all pass):
+
+| Finding | Severity | Suggested fix | Status |
+|---|---|---|---|
+| The area table was read in the event loop when the map was asked for | High | Read it with the module, and let the import test watch every file that is opened after the import | Fixed |
+| Restart was reported as "no answer" though the node restarted | Medium | A restarted node, a silent one, and a message from the same start | Fixed, 2 tests |
+| The relay mode was forgotten at a reload, and not learnt from the action | Low | A reload, and `get relay`, `set relay` and a refused `set relay` through the action | Fixed, 4 tests |
+
+Six rules were broken one at a time, and the tests noticed each. Not tested: mccontrol and Home Assistant writing the same node book
+at the same time on the real server.

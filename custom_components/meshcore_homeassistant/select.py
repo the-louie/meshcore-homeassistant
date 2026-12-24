@@ -3,7 +3,7 @@
 The node's alive message says whether it relays (own or any) or not (off). Which of own and
 any it is comes from the last answer that said so: a `set relay` from here, or the `get relay`
 that Refresh sends. Until then a relaying lou-20 node is own (it knows no any) and a later one
-is unknown."""
+is unknown. The mode shown last is kept over a reload and a restart of Home Assistant."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import LouConfigEntry
 from .const import SIGNAL_NEW_NODE, SOURCE_ALIVE
@@ -46,7 +47,13 @@ async def async_setup_entry(
     )
 
 
-class LouRelaySelect(LouEntity, SelectEntity):
+class LouRelaySelect(LouEntity, SelectEntity, RestoreEntity):
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in commands.RELAY_MODES and last.state != "off":
+            self.hub.relay_mode.setdefault(self.key, last.state)
+
     @property
     def current_option(self) -> str | None:
         node = self.node

@@ -13,8 +13,13 @@
 - The command table and deny list are mccontrol-spec 725ead0: lou-22's `region client-default` and `region beacon`,
   and MeshCore 1.19's read-only password on the deny list. The vectors stay at 52033ac.
 - Devices are looked up the way Home Assistant 2027.8 requires, and their entry the way 2027.10 does.
-- No file is read in Home Assistant's event loop at start-up any more (the warning "Detected blocking call to import_module").
+- No file is read in Home Assistant's event loop any more (the warnings "Detected blocking call to import_module" at start-up
+  and "to read_text" with the map).
 - Deleting the integration removes its command counters too, and says so when a key backup file is still in `/config/www`.
+- The Restart button no longer reports "no answer" when the node restarted before it could answer: its next message, with a
+  higher boot number, counts as the answer.
+- The relay mode is kept over a reload and a restart of Home Assistant, and is learnt from `get relay` and `set relay` sent
+  with `send_command` too.
 - The text about a replaced key says what to do when the download link answers 404.
 
 ## 0.3.0-beta.3

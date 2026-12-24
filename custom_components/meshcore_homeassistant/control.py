@@ -39,6 +39,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 WAIT_SECS = 20.0  # then: no answer (W-69)
+RESTART_SECS = 100.0  # after WAIT_SECS, for a restarted node's new alive message (seen within 40 s of the press)
 TTL_SECS = 300  # mccontrol's default expiry
 PUBLISH_SECS = 10.0
 CLOCK_SET_AFTER = 1_700_000_000  # Home Assistant's clock is taken as unset before 2023-11
@@ -107,6 +108,7 @@ class Commander:
         self._pending: dict[tuple[str, int], tuple[bytes, asyncio.Future]] = {}
         self._pending_lock = threading.Lock()
         self.wait_secs = WAIT_SECS
+        self.restart_secs = RESTART_SECS
 
     # -- the counter -----------------------------------------------------------------------------
 
@@ -156,6 +158,7 @@ class Commander:
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:  # one at a time per node: a later counter must not arrive first
             result = await self._send(key, command, signer or self.hub.signer(key))
+        self._learn_relay(result)
         return self._record(result)
 
     async def _send(self, key: str, command: str, signer: mcc3.Opener) -> CommandResult:
@@ -241,7 +244,24 @@ class Commander:
         return result
 
     async def reboot(self, key: str) -> CommandResult:
-        return await self.press(key, commands.REBOOT)
+        """`reboot`. A node often restarts before its answer is out, so silence is judged by its
+        next alive message: a higher boot number means that it did restart."""
+        node = self.hub.nodes.get(key)
+        result = await self.send(key, commands.REBOOT)
+        if result.outcome == NO_ANSWER and node is not None and await self._restarted(key, node.boot):
+            return self._record(replace(result, outcome=ANSWERED, reason="", reply="The node has restarted."))
+        if not result.ok:
+            self.notify(result)
+        return result
+
+    async def _restarted(self, key: str, boot: int) -> bool:
+        until = time.monotonic() + self.restart_secs
+        while time.monotonic() < until:
+            node = self.hub.nodes.get(key)
+            if node is not None and node.boot > boot:
+                return True
+            await asyncio.sleep(min(1, self.restart_secs / 10))
+        return False
 
     async def read_battery(self, key: str) -> CommandResult:
         result = await self.press(key, commands.READ_BATTERY)
@@ -267,11 +287,7 @@ class Commander:
             return result
         neighbours = commands.parse_neighbours(result.reply)
         self.hub.set_stats(key, {"neighbours": len(neighbours), "neighbour_list": neighbours})
-        result = await self.press(key, commands.RELAY)
-        mode = commands.parse_relay_mode(result.reply) if result.ok else None
-        if mode is not None:
-            self._learn_relay(key, mode)
-        return result
+        return await self.press(key, commands.RELAY)
 
     async def advert(self, key: str) -> CommandResult:
         return await self.press(key, commands.ADVERT)
@@ -285,14 +301,21 @@ class Commander:
         if commands.is_error(result.reply):
             result = self._record(replace(result, outcome=REFUSED, reason=result.reply.strip()))
             self.notify(result)
-            return result
-        self._learn_relay(key, mode)
         return result
 
-    def _learn_relay(self, key: str, mode: str) -> None:
+    def _learn_relay(self, result: CommandResult) -> None:
+        """The relay mode an answered `get relay` or `set relay` tells, whoever sent it."""
+        if not result.ok or commands.is_error(result.reply):
+            return
+        if result.command == commands.RELAY:
+            mode = commands.parse_relay_mode(result.reply)
+        else:
+            mode = next((m for m in commands.RELAY_MODES if result.command == commands.set_relay(m)), None)
+        if mode is None:
+            return
         if mode != "off":
-            self.hub.relay_mode[key] = mode
-        self.hub.update_node(key, relay=mode != "off")
+            self.hub.relay_mode[result.node] = mode
+        self.hub.update_node(result.node, relay=mode != "off")
 
     # -- results (MQTT thread) -------------------------------------------------------------------
 

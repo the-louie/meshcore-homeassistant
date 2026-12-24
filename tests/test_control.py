@@ -5,6 +5,7 @@ firmware does and answering on the reply topic named inside. Nothing touches the
 
 from __future__ import annotations
 
+import asyncio
 from types import SimpleNamespace
 import time
 from unittest.mock import patch
@@ -190,6 +191,59 @@ async def test_no_answer_after_the_wait_is_shown_and_notified(hass, config_entry
     assert last.state == "set relay own: no answer" and last.attributes["sent"] is True
     assert "got no answer" in notify.call_args.args[1]
     assert not hub.commander._pending
+
+
+async def _restart(hass, config_entry, mqtt_client, next_alive):
+    """The Restart button on a node that never answers; its next alive message comes meanwhile."""
+    hub, node = await _connected(hass, config_entry, mqtt_client, {})
+    hub.commander.wait_secs, hub.commander.restart_secs = 0.05, 0.5
+    with patch(NOTIFY) as notify:
+        press = hass.async_create_task(_press(hass, NODE, "reboot"))
+        await asyncio.sleep(0.1)
+        await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, dict(ALIVE, **next_alive))))
+        await press
+    assert node.commands == ["reboot"]
+    return hass.states.get(_entity(hass, NODE, "last_command")), notify
+
+
+async def test_a_node_that_restarted_before_its_answer_is_no_failure(hass, config_entry, mqtt_client, file_upload_ready):
+    last, notify = await _restart(hass, config_entry, mqtt_client, {"boot": ALIVE["boot"] + 1, "sequence": 1, "uptime": 9})
+    assert last.state == "reboot: answered" and last.attributes["reply"] == "The node has restarted."
+    assert not last.attributes["reason"]
+    notify.assert_not_called()
+
+
+async def test_a_message_from_the_same_boot_does_not_count_as_a_restart(hass, config_entry, mqtt_client, file_upload_ready):
+    last, notify = await _restart(hass, config_entry, mqtt_client, {"sequence": ALIVE["sequence"] + 1})
+    assert last.state == "reboot: no answer"
+    notify.assert_called_once()
+
+
+async def test_the_relay_mode_is_kept_over_a_reload(hass, config_entry, mqtt_client, file_upload_ready):
+    relaying = dict(ALIVE, flags=ALIVE["flags"] | mcc3.ALIVE_FLAG_RELAY)
+    hub, _node = await _connected(hass, config_entry, mqtt_client, {"set relay any": (0, "OK")}, alive=relaying)
+    entity = _entity(hass, NODE, "relay", "select")
+    assert hass.states.get(entity).state == "unknown"
+    await _select(hass, entity, "any")
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    after = config_entry.runtime_data
+    assert after is not hub and not after.relay_mode
+    await _deliver(hass, after, _msg(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, relaying)))
+    assert hass.states.get(entity).state == "any"
+
+
+@pytest.mark.parametrize(
+    ("command", "answer", "mode"),
+    [("get relay", "> any, forwarded 0", "any"), ("set relay own", "OK", "own"), ("set relay any", "Err - use: set relay own|off", None)],
+)
+async def test_a_relay_command_from_the_action_is_learnt_too(
+    hass, config_entry, mqtt_client, file_upload_ready, command, answer, mode
+):
+    hub, _node = await _connected(hass, config_entry, mqtt_client, {command: (0, answer)})
+    await hub.commander.send(NODE, command)
+    assert hub.relay_mode.get(NODE) == mode
+    assert hass.states.get(_entity(hass, NODE, "relay", "select")).state == (mode or "off")
 
 
 async def test_the_default_wait_is_twenty_seconds():

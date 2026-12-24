@@ -51,15 +51,11 @@ ANNOUNCE_SILENT = timedelta(hours=48)  # lib/jobs/overview.js ANNOUNCE_SILENT_HO
 OK, WARN, ALERT, UNKNOWN = "ok", "warn", "alert", "unknown"
 
 _IATA = re.compile(r"^[A-Za-z]{3}$")
-_AREAS: dict[str, list[str]] | None = None
-
-
-def _areas() -> dict[str, list[str]]:
-    global _AREAS  # noqa: PLW0603 -- read once, the file never changes while running
-    if _AREAS is None:
-        data = json.loads((Path(__file__).parent / "lou" / "spec" / "areas.json").read_text(encoding="utf-8"))
-        _AREAS = {a["scope"].lower(): [i.upper() for i in a["iatas"]] for a in data["areas"]}
-    return _AREAS
+# Read with the module, as the deny list is: Home Assistant imports it outside its event loop.
+_AREAS: dict[str, list[str]] = {
+    a["scope"].lower(): [i.upper() for i in a["iatas"]]
+    for a in json.loads((Path(__file__).parent / "lou" / "spec" / "areas.json").read_text(encoding="utf-8"))["areas"]
+}
 
 
 def iatas_for_region(region: str | None) -> list[str]:
@@ -68,12 +64,11 @@ def iatas_for_region(region: str | None) -> list[str]:
     r = (region or "").strip().lower()
     if not r:
         return []
-    areas = _areas()
-    if r in areas:
-        return list(areas[r])
-    parents = [s for s in areas if r.startswith(s + "-")]
+    if r in _AREAS:
+        return list(_AREAS[r])
+    parents = [s for s in _AREAS if r.startswith(s + "-")]
     if parents:
-        return list(areas[max(parents, key=len)])
+        return list(_AREAS[max(parents, key=len)])
     return [r.upper()] if _IATA.match(r) else []
 
 
