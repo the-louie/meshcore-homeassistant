@@ -577,17 +577,20 @@ class LouHub:
     def _track_owner(self, node: NodeState) -> None:
         """Keep each replaced key's list of nodes: a node seen on another key leaves it, a node
         seen on it joins it, and a key no node uses is dropped once its 30 days are over. An announce
-        can be from before the node changed key: after one the key stays 30 days more, so that a node
-        that is on it can still say so."""
+        heard before the key was replaced says nothing about where the node is now. After a later one
+        the key stays 30 days more, so that a node that is on it after all can say so."""
         changed = False
         for public, nodes in list(self.old_nodes.items()):
             if node.owner == public and node.key not in nodes:
                 nodes.add(node.key)
                 changed = True
             elif node.owner != public and node.key in nodes and node.owner in (self.opener.public_key, *self.old_nodes):
-                nodes.discard(node.key)
                 if node.source == SOURCE_ANNOUNCE:
+                    replaced = self.kept_until.get(public, 0) - KEEP_SECS
+                    if node.last_heard is None or node.last_heard.timestamp() <= replaced:
+                        continue
                     self.kept_until[public] = max(self.kept_until.get(public, 0), time.time() + KEEP_SECS)
+                nodes.discard(node.key)
                 changed = True
         changed = self._drop_unused_keys() or changed
         if changed and self.on_old_keys_changed is not None:

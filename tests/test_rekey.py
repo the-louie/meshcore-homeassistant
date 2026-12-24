@@ -5,6 +5,7 @@ follow protocol.md section 13 (the offer waits, a command of the waiting key tak
 
 from __future__ import annotations
 
+import asyncio
 import base64
 from datetime import timedelta
 import functools
@@ -31,7 +32,7 @@ from custom_components.meshcore_homeassistant.lou import keyfile, keys, mcc3
 
 from .conftest import OWNER, OWNER_SEED
 from .sealing import announce_entry, node_cmd_key, open_command, seal_alive, seal_result
-from .test_hub import ALIVE, ANNOUNCE, NODE, NODE_SEED, SOLAR, SOLAR_SEED
+from .test_hub import ALIVE, ANNOUNCE, NODE, NODE_SEED, SOLAR, SOLAR_SEED, catcher
 from .test_sensor import _deliver, _entity, _msg, _setup
 
 NODE2_SEED = "D0D1D2D3D4D5D6D7D8D9DADBDCDDDEDFE0E1E2E3E4E5E6E7E8E9EAEBECEDEEEF"
@@ -227,7 +228,8 @@ async def test_the_old_key_is_kept_30_days_then_dropped_if_no_node_is_on_it(
     new_seed = config_entry.data[CONF_SEED]
     hub = config_entry.runtime_data
     # mccontrol, with the imported key, moves the node without Wi-Fi: its announce opens under the new key
-    await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(new_seed, SOLAR_SEED, dict(ANNOUNCE, sequence=9))))
+    await _deliver(hass, hub, _msg(f"mcc/node/{SOLAR}", announce_entry(
+        new_seed, SOLAR_SEED, dict(ANNOUNCE, sequence=9), [catcher(NODE, int(time.time()) + 5, 8, 1)])))
     assert _kept(config_entry.data, [])  # no node on it, but within its 30 days
     assert OWNER in hub.openers
     later = time.time() + rekey.KEEP_SECS + 60
@@ -434,7 +436,10 @@ async def test_a_late_alive_before_the_reload_does_not_lose_the_replaced_key(
     reload = hass.config_entries.async_reload
 
     async def late(entry_id):
+        await asyncio.sleep(0)   # the action has returned
         hub.apply(hub.read(f"mcc/alive/{NODE2}", b.alive().encode(), False))
+        with pytest.raises(rekey.RekeyError, match="already running"):   # nor may a second replacement start on it
+            await rekey.replace_key(hass, config_entry, PASSPHRASE)
         return await reload(entry_id)
 
     with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05), patch.object(hass.config_entries, "async_reload", late):
@@ -445,21 +450,31 @@ async def test_a_late_alive_before_the_reload_does_not_lose_the_replaced_key(
 
 @pytest.mark.parametrize("removed", [False, True])
 async def test_an_old_announce_does_not_drop_the_key_a_node_is_on(hass, removed):
-    """The server may still hold an announce from before the node changed key. Both for a node on the
-    list and for one the owner removed, the key stays until the node has had time to say where it is."""
+    """The server may still hold an announce from before the node changed key, for a node on the list
+    and for one the owner removed. The key was replaced at 1000, and its 30 days are over."""
     seed = "11" * 32
     public = keys.public_key_hex(seed)
-    hub = LouHub(hass, "e", OWNER_SEED, "22" * 32, old_keys={public: {"seed": seed, "nodes": [NODE], "kept_until": 1}},
-                 book_on=False)
+    kept = {public: {"seed": seed, "nodes": [NODE], "kept_until": rekey.KEEP_SECS + 1000}}
+    hub = LouHub(hass, "e", OWNER_SEED, "22" * 32, old_keys=kept, book_on=False)
     if removed:
         hub.book_doc = {"v": 1, "nodes": {NODE: {"added": 1, "removed": 2, "f": {}}}}
     node = Node(NODE_SEED, owner=public)
-    hub.apply(hub.read(f"mcc/node/{NODE}", announce_entry(OWNER_SEED, NODE_SEED, ANNOUNCE).encode(), True))
-    assert public in hub.openers
+
+    def announce(sequence, *heard):
+        catchers = [catcher(SOLAR, t, 8, 1) for t in heard]
+        entry = announce_entry(OWNER_SEED, NODE_SEED, dict(ANNOUNCE, sequence=sequence), catchers)
+        hub.apply(hub.read(f"mcc/node/{NODE}", entry.encode(), True))
+
+    announce(3)          # nobody says when it was heard
+    announce(4, 1000)    # heard before the replacement, or in its second
+    assert hub.old_nodes[public] == {NODE}
+    assert not hub._drop_unused_keys(time.time() + 10 * rekey.KEEP_SECS), "however long the node is off the air"
+    announce(5, 1001)    # heard after it: the node may have moved, and has 30 days to say otherwise
+    assert hub.old_nodes[public] == set() and public in hub.openers
     alive = hub.read(f"mcc/alive/{NODE}", node.alive().encode(), True)
     assert alive is not None and alive.owner == public
     hub.apply(alive)
-    hub.apply(hub.read(f"mcc/node/{NODE}", announce_entry(OWNER_SEED, NODE_SEED, dict(ANNOUNCE, sequence=99)).encode(), True))
+    announce(99, int(time.time()) + 5)
     assert hub.old_nodes[public] == {NODE}, "its alive message beats an announce"
     assert (hub._hidden if removed else hub.nodes)[NODE].owner == public
     node.owner = OWNER   # it really moved: its own alive takes it off, and the key goes 30 days after the announce

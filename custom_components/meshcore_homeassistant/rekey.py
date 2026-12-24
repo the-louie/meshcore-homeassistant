@@ -127,6 +127,7 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         raise RekeyError("a passphrase for the new key's backup file is needed")
     if getattr(hub, "rekeying", False):
         raise RekeyError("a key replacement is already running")
+    replaced = False
     hub.rekeying = True
     seed = secrets.token_hex(32)
     opener = mcc3.Opener(seed)
@@ -194,10 +195,11 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         )
         response.update(public_key=public, backup_url=url, not_seen=not_seen)
         _notify(hass, entry, outcomes, public, url, not_seen)
+        replaced = True
         hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
         return response
     finally:
-        hub.rekeying = False
+        hub.rekeying = False  # done: this hub has the old key, and the next one comes with the reload
 
 
 def offer_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
