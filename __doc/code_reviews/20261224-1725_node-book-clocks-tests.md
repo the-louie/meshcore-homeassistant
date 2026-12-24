@@ -1,6 +1,6 @@
 # Test review: the node book when two writers' clocks differ
 
-2026-12-24, 17:25. Code: meshcore-homeassistant aa09239, mccontrol-cli 1a0e582, mccontrol-web ee8add9.
+2026-12-24, 17:25. Code: meshcore-homeassistant dc217fb, mccontrol-cli 1a0e582, mccontrol-web ee8add9.
 The three programs share one node list, "the book". Each merges what the others wrote.
 
 ## [QA Architect] First review

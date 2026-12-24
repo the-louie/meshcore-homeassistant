@@ -1,4 +1,4 @@
-# Closing review of 0.3.0-beta.4 (607ab0e..612f394)
+# Closing review of 0.3.0-beta.4 (9c0ffb7..a846531)
 
 One fresh reviewer read every changed function and what it calls, with ten demonstrations in a played Home Assistant.
 
