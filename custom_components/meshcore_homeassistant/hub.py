@@ -426,7 +426,7 @@ class LouHub:
         """Write the book when it differs from the server's, at most once a minute."""
         if not self.book_on or self._book_timer is not None or self.hass is None:
             return
-        delay = max(0.0, self.book_last_write + BOOK_WRITE_GAP_SECS - time.time())
+        delay = min(BOOK_WRITE_GAP_SECS, max(0.0, self.book_last_write + BOOK_WRITE_GAP_SECS - time.time()))
 
         @callback
         def _due(_now) -> None:
@@ -443,7 +443,7 @@ class LouHub:
             return "off"
         if not (self.connected and self.book_ready):
             return "not-ready"
-        if now - self.book_last_write < BOOK_WRITE_GAP_SECS:
+        if 0 <= now - self.book_last_write < BOOK_WRITE_GAP_SECS:   # below 0: the clock was ahead then
             self.book_schedule()
             return "waiting"
         if not self.book_needs_write(now):
@@ -669,7 +669,7 @@ class LouHub:
             self.hass.loop.call_soon_threadsafe(self.book_received, None, None)
             return
         try:
-            counter, doc = book.open_book(self.opener.seed, self.book_id, payload, last_counter=self.book_counter or None)
+            counter, doc = book.open_book(self.opener.seed, self.book_id, payload)
         except (book.Refused, ValueError):
             _LOGGER.debug("a book on %s did not open", self.book_topic[:17])
             return

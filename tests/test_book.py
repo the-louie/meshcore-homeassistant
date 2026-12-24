@@ -10,7 +10,9 @@ import json
 import pathlib
 import random
 import secrets
+import time
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -350,12 +352,55 @@ async def test_a_name_changed_in_home_assistant_is_never_written(hass, config_en
     await _stop(hass, config_entry)
 
 
-async def test_a_stale_or_foreign_book_changes_nothing(hass, config_entry, mqtt_client, file_upload_ready):
+async def test_a_peer_whose_clock_is_behind_keeps_its_node(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    highest = hub.book_counter
+    assert NODE in broker.server_book()["nodes"]
+    # the peer never read our book: its own node only, and a counter five hours lower
+    broker.peer_writes(doc({SOLAR: {"added": 1796000000, "removed": None, "f": {"name": ["Hill", 1796000000]}}}),
+                       highest - 18000)
+    await _settle(hass)
+    assert set(broker.server_book()["nodes"]) == {NODE, SOLAR}
+    assert _device(hass, SOLAR).name == "Hill" and hub.book_counter > highest
+    await _stop(hass, config_entry)
+
+
+async def test_a_clock_that_was_ahead_does_not_hold_the_next_write(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    await _settle(hass)   # no write waits from the start
+    hub.book_last_write = time.time() + 7200
+    _alive(hub)
+    await hass.async_block_till_done()
+    assert broker.server_book() is None, "a minute at most, not two hours"
+    await _settle(hass)
+    assert NODE in broker.server_book()["nodes"]
+    await _stop(hass, config_entry)
+
+
+async def test_a_book_too_big_is_told_once_and_the_servers_copy_stays(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    kept = broker.retained[hub.book_topic]
+    # 300 listed nodes with random keys: 32 bytes each that do not compress, past the 5,886 that fit
+    many = {secrets.token_hex(32).upper(): {"added": 1796000000, "removed": None, "f": {}} for _ in range(300)}
+    hub.book_doc = book.merge(hub.book_doc, doc(many))
+    assert not book.fits(hub.book_doc)
+    hub.book_last_write = 0.0
+    with patch("homeassistant.components.persistent_notification.async_create") as told:
+        assert await hub.book_flush() == "too-big"
+    assert "too big" in told.call_args.args[1] and told.call_args.kwargs["notification_id"].endswith("_book_too_big")
+    assert broker.retained[hub.book_topic] == kept
+    await _stop(hass, config_entry)
+
+
+async def test_a_foreign_book_or_junk_changes_nothing(hass, config_entry, mqtt_client, file_upload_ready):
     hub, broker = await _start(hass, config_entry, mqtt_client)
     broker.peer_writes(doc({SOLAR: {"added": 1, "removed": None, "f": {}}}), 2_000_000_000)
     await hass.async_block_till_done()
     before = json.loads(json.dumps(hub.book_doc))
-    broker.deliver(hub.book_topic, book.seal_book(OWNER_SEED, doc({NODE: {"added": 1, "removed": None, "f": {}}}), 5))
     broker.deliver(hub.book_topic, book.seal_book(OTHER_SEED, doc({NODE: {"added": 1, "removed": None, "f": {}}}),
                                                   2_000_000_001))
     broker.deliver(hub.book_topic, "junk")
