@@ -1,5 +1,5 @@
 """The map card's data (W-70): the regions from the owner's nodes, the Beacon fetch and its
-parsing (a saved answer of beacon.meshcoresverige.se, no network), a node's marker state, and the
+parsing (a made-up answer in its shape, no network), a node's marker state, and the
 websocket command the card reads."""
 
 from __future__ import annotations
