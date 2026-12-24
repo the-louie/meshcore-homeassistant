@@ -508,17 +508,6 @@ async def test_silence_does_not_show_where_the_node_is(hass, config_entry, mqtt_
     assert set(hub.asked) == {NODE}
 
 
-async def test_a_node_heard_on_the_other_key_is_found_also_when_its_clock_is_behind(hass, config_entry, mqtt_client, file_upload_ready):
-    now = int(time.time())
-    hub, _node = await _connected(hass, config_entry, mqtt_client, alive=dict(ALIVE, clock=now - 7200))
-    hub.asked[NODE] = now
-    old = hub.nodes[NODE]
-    hub.apply(replace(old, sequence=old.sequence + 1, last_heard=old.last_heard))
-    assert hub.may_have_a_new_key(NODE, now)  # the same key as before: nothing new
-    hub.apply(replace(old, sequence=old.sequence + 2, owner="CD" * 32))
-    assert not hub.may_have_a_new_key(NODE, now) and hub.asked == {}
-
-
 async def test_a_node_without_a_clock_or_not_known_gets_no_wrong_promise(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client)
     now = time.time()

@@ -696,6 +696,15 @@ def test_a_removal_the_server_has_not_heard_of_is_not_cut_away():
     listing = dict(server, nodes={k: {"added": 1} for k in many})
     told = [e["removed"] for e in book.prune(mine, listing)["nodes"].values() if not book.listed(e)]
     assert told and min(told) == 1000 + 240 - len(told)
+    # No room for even one of them: nothing is written, else the other program puts all back for ever.
+    full = {k: dict(e, removed=None) for k, e in many.items()}
+    kept = list(full)
+    while not book.fits(dict(mine, nodes={k: full[k] for k in kept})):
+        kept.pop()
+    crowded = dict(mine, nodes={**{k: full[k] for k in kept}, **{k: many[k] for k in many if k not in kept}})
+    with pytest.raises(book.TooBig):
+        book.prune(crowded, listing)
+    assert not any(e["removed"] for e in book.prune(crowded, None)["nodes"].values())  # nobody lists them: cut
 
 
 @pytest.mark.parametrize("text", ['"' + '\\"' * 150_000, '"' + '\\"' * 150_000 + "\\", "[" * 40 + '"]]'])
