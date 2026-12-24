@@ -252,7 +252,6 @@ def _kept_keys(hub, new_public: str, moved: set[str], now: float) -> dict[str, d
             continue
         nodes = {n.key for n in known if n.owner == public} | hub.old_nodes.get(public, set())
         nodes -= moved
-        nodes -= {n.key for n in known if n.owner and n.owner != public}
         until = now + KEEP_SECS if public == previous else hub.kept_until.get(public, 0)
         if nodes or until > now:
             out[public] = {"seed": opener.seed, "nodes": sorted(nodes), "kept_until": int(until)}

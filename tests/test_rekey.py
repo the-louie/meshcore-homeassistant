@@ -470,6 +470,8 @@ async def test_an_old_announce_does_not_drop_the_key_a_node_is_on(hass, removed)
     announce(4, 1000)    # heard before the replacement, or in its second
     assert hub.old_nodes[public] == {NODE}
     assert not hub._drop_unused_keys(time.time() + 10 * rekey.KEEP_SECS), "however long the node is off the air"
+    # nor does another replacement drop it: the announce is all this hub has seen of the node
+    assert rekey._kept_keys(hub, "AB" * 32, set(), time.time())[public]["nodes"] == [NODE]
     announce(5, 1001)    # heard after it: the node may have moved, and has 30 days to say otherwise
     assert hub.old_nodes[public] == set() and public in hub.openers
     alive = hub.read(f"mcc/alive/{NODE}", node.alive().encode(), True)
