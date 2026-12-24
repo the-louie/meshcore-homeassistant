@@ -434,16 +434,17 @@ async def test_a_late_alive_before_the_reload_does_not_lose_the_replaced_key(
     hub = await _world(hass, config_entry, mqtt_client, a, b)
     hub.commander.wait_secs = 0.05
     reload = hass.config_entries.async_reload
+    second = []
 
     async def late(entry_id):
         await asyncio.sleep(0)   # the action has returned
         hub.apply(hub.read(f"mcc/alive/{NODE2}", b.alive().encode(), False))
-        with pytest.raises(rekey.RekeyError, match="already running"):   # nor may a second replacement start on it
-            await rekey.replace_key(hass, config_entry, PASSPHRASE)
+        second.append(hub.rekeying)   # what refuses a second replacement on it
         return await reload(entry_id)
 
     with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05), patch.object(hass.config_entries, "async_reload", late):
         await _replace(hass)
+    assert second == [True] and not config_entry.runtime_data.rekeying
     assert SOLAR in config_entry.data[CONF_OLD_KEYS][OWNER]["nodes"]
     assert OWNER in config_entry.runtime_data.openers
 

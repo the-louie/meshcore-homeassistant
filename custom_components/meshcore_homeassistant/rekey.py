@@ -199,7 +199,7 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         hass.async_create_task(hass.config_entries.async_reload(entry.entry_id))
         return response
     finally:
-        hub.rekeying = False  # done: this hub has the old key, and the next one comes with the reload
+        hub.rekeying = replaced  # done: this hub has the old key, and the next one comes with the reload
 
 
 def offer_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
