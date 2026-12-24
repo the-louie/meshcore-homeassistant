@@ -120,6 +120,7 @@ async def _move(hub, opener: mcc3.Opener, key: str, name: str) -> NodeOutcome:
     reason = "" if verified else (
         f"its answer opened under the new key, but no alive message under it came in {int(ALIVE_WAIT_SECS)} s"
     )
+    hub.asked.pop(key, None)  # not "probably" any more
     return NodeOutcome(key, name, MOVED, reason, verified)
 
 
@@ -156,7 +157,7 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
                 await hass.async_add_executor_job(_unlink, _backup_path(hass, url))
                 raise RekeyError("the new key could not be saved; no node was asked")
             hub.offer_key(opener, until)
-            _keep(hass, entry, hub)
+            keep_keys(hass, entry, hub)
         stopped = False
         for i, node in enumerate(wifi):
             name = node.name or node.short
@@ -176,12 +177,12 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         if not moved:
             if any(o.either for o in outcomes):
                 response.update(new_key_kept=public, backup_url=url)
-                _keep(hass, entry, hub)  # with who was asked
+                keep_keys(hass, entry, hub)  # with who was asked
                 _notify(hass, entry, outcomes, public, url, replaced=False)
                 return response
             if url is not None:
                 hub.withdraw_key(public)
-                _keep(hass, entry, hub)
+                keep_keys(hass, entry, hub)
                 await offer_store(hass, entry.entry_id).async_remove()
                 await hass.async_add_executor_job(_unlink, _backup_path(hass, url))
             _notify(hass, entry, outcomes, None, None)
@@ -232,8 +233,8 @@ async def restore_offer(hass: HomeAssistant, entry, now: float | None = None) ->
         entry, data={**entry.data, CONF_OLD_KEYS: {**old_keys, offered["public"]: kept}})
 
 
-def _keep(hass: HomeAssistant, entry, hub) -> None:
-    """The keys the hub keeps beside the one in use, into the entry."""
+def keep_keys(hass: HomeAssistant, entry, hub) -> None:
+    """The keys the hub keeps beside the one in use, and who was asked with a new one, into the entry."""
     data = {k: v for k, v in entry.data.items() if k not in (CONF_OLD_KEYS, CONF_ASKED)}
     if hub.asked:
         data[CONF_ASKED] = dict(hub.asked)

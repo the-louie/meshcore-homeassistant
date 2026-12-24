@@ -213,10 +213,10 @@ class Commander:
         finally:
             with self._pending_lock:
                 self._pending.pop((key, counter), None)
+        if signer.public_key == self.hub.signer(key).public_key:
+            self.hub.on_its_key(key)  # a refusal says it as well as an OK: the answer opened
         code = answer["code"]
         if code == commands.OK:
-            if signer.public_key == self.hub.signer(key).public_key:
-                self.hub.asked.pop(key, None)  # it is on the key we think it is on
             return self._result(key, command, ANSWERED, True, code=code, reply=answer["reply"], counter=counter)
         return self._result(
             key,

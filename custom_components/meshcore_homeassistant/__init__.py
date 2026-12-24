@@ -32,7 +32,7 @@ from .beacon_map import REFRESH, beacon_cache, regions_for
 from .control import Commander, counter_store
 from .hub import LouHub, login_seed
 from .map_card import async_register_card, async_register_websocket
-from .rekey import has_backups, offer_store, restore_offer, sweep_backups
+from .rekey import has_backups, keep_keys, offer_store, restore_offer, sweep_backups
 from .services import async_setup_services
 
 BOOK_CHECK = timedelta(hours=1)  # a book over 30 days old is written again
@@ -80,7 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
     @callback
     def _old_keys_changed() -> None:
         """A replaced key gained or lost a node, or was dropped: keep the entry in step."""
-        hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_OLD_KEYS: hub.old_keys()})
+        keep_keys(hass, entry, hub)
 
     hub.on_old_keys_changed = _old_keys_changed
     store = book_store(hass, entry.entry_id)

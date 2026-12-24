@@ -59,6 +59,7 @@ BY = ("cli", "web", "ha")
 PLAIN_FIELDS = ("name", "ver", "meshOnly", "relayChoice")
 RELAY_FIELDS = ("relayHears", "relayPaths")
 NODE_KEY = re.compile("[0-9A-F]{64}")
+MAX_DEPTH = 32                   # lists and objects inside each other; ours needs 6, Python gives up near 1,000
 MAX_TIME = 32503680000            # the year 3000, Unix seconds: beyond it a time is a mistake, milliseconds for one
 
 
@@ -116,6 +117,14 @@ def inflate(data):
     if not d.eof or d.unconsumed_tail or d.unused_data:
         raise Refused("bad-body")
     return out
+
+
+def _too_deep(text):
+    depth = deepest = 0
+    for c in re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"', "", text, flags=re.S):
+        depth += (c in "[{") - (c in "]}")
+        deepest = max(deepest, depth)
+    return deepest > MAX_DEPTH
 
 
 def _no_constant(name):
@@ -188,7 +197,10 @@ def open_book(seed_hex, id_hex, payload, last_counter=None):
         raise Refused("old-counter")
     try:
         # Numbers as JavaScript reads them: no NaN, and one with too many digits is infinite.
-        doc = json.loads(inflate(body).decode("utf-8"), parse_constant=_no_constant,
+        text = inflate(body).decode("utf-8")
+        if _too_deep(text):
+            raise ValueError("too deep")
+        doc = json.loads(text, parse_constant=_no_constant,
                          parse_int=lambda digits: int(digits) if len(digits) < 17 else float(digits))
     except (UnicodeDecodeError, ValueError):
         raise Refused("bad-body") from None
@@ -205,16 +217,27 @@ def _stamped(item):
 
 
 def _is_time(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < MAX_TIME
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and (value == 0 or 1 <= value < MAX_TIME)
 
 
-def _writable(value):
-    """Whether canonical JSON can say it: no infinite number, no half of a character pair."""
+def _alike(value):
+    """Whether JavaScript writes it as Python does: no number either would write with an exponent, and
+    no `__proto__`, which is not a name like others there."""
+    if isinstance(value, dict):
+        return "__proto__" not in value and all(map(_alike, value.values()))
+    if isinstance(value, list):
+        return all(map(_alike, value))
+    return isinstance(value, bool) or not isinstance(value, (int, float)) or value == 0 or 1e-4 <= abs(value) < 1e15
+
+
+def _writable(name, value):
+    """Whether canonical JSON can say it, and the same in every program: no infinite number, no half of
+    a character pair, not in the name either."""
     try:
-        canonical(value)
+        canonical({name: value})
     except (ValueError, OverflowError):
         return False
-    return True
+    return _alike({name: value})
 
 
 def clean(doc):
@@ -224,20 +247,20 @@ def clean(doc):
     of the node stays. Times are Unix seconds. The web tool's clean() must give the same."""
     def usable(name, item):
         if name in PLAIN_FIELDS:
-            return _stamped(item) and _is_time(item[1]) and _writable(item)
+            return _stamped(item) and _is_time(item[1]) and _writable(name, item)
         if name in RELAY_FIELDS:
             return isinstance(item, dict)
-        return item is not None and _writable(item)             # a newer program's own: left alone
-    out = {k: v for k, v in doc.items() if k != "nodes" and (_is_time(v) if k == "at" else _writable(v))}
+        return item is not None and _writable(name, item)             # a newer program's own: left alone
+    out = {k: v for k, v in doc.items() if k != "nodes" and (_is_time(v) if k == "at" else _writable(k, v))}
     out["nodes"] = {}
     for key, entry in doc["nodes"].items():
         if not NODE_KEY.fullmatch(key) or not isinstance(entry, dict) \
                 or not all(entry.get(k) is None or _is_time(entry[k]) for k in ("added", "removed")):
             continue
         fields = entry.get("f")
-        entry = {k: v for k, v in entry.items() if k != "f" and _writable(v)}
+        entry = {k: v for k, v in entry.items() if k != "f" and _writable(k, v)}
         if isinstance(fields, dict):
-            entry["f"] = {n: {r: v for r, v in item.items() if _stamped(v) and _is_time(v[1]) and _writable(v)}
+            entry["f"] = {n: {r: v for r, v in item.items() if _stamped(v) and _is_time(v[1]) and _writable(r, v)}
                           if n in RELAY_FIELDS else item for n, item in fields.items() if usable(n, item)}
         out["nodes"][key] = entry
     return out
@@ -323,6 +346,16 @@ def same(a, b):
 
 def fits(doc):
     return len(body_of(doc)) <= MAX_BODY
+
+
+def differs(mine, server):
+    """Whether the server's book should be replaced by `mine`, which has been merged with it. A book that
+    has to be cut to size differs only in the nodes listed: each program cuts the removed ones at another
+    place, since their DEFLATE differs, and would write them back and forth."""
+    mine = {**mine, "at": server.get("at"), "by": server.get("by")}
+    if not fits(mine):
+        mine, server = ({**d, "nodes": {k: e for k, e in d["nodes"].items() if listed(e)}} for d in (mine, server))
+    return not same(mine, server)
 
 
 def prune(doc):

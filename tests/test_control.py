@@ -485,6 +485,29 @@ async def test_a_node_that_answers_on_its_key_is_not_said_to_have_another(hass, 
     assert not hub.may_have_a_new_key(NODE, time.time())
 
 
+async def test_a_refusal_shows_where_the_node_is_too_and_it_is_remembered(hass, config_entry, mqtt_client, file_upload_ready):
+    """An answer that says no opened with the key we think the node is on. A reload within the hour must not
+    bring "probably has the new key" back; another node that was asked keeps it."""
+    hub, _node = await _connected(hass, config_entry, mqtt_client, {"get name": (17, "50 an hour")},
+                                  alive=dict(ALIVE, clock=int(time.time()) - 7200))
+    other, now = "CD" * 32, time.time()
+    hub.asked = {NODE: now, other: now}
+    hass.config_entries.async_update_entry(config_entry, data={**config_entry.data, "asked": dict(hub.asked)})
+    assert (await hub.commander.send(NODE, "get name")).outcome == "refused"
+    assert not hub.may_have_a_new_key(NODE, now)
+    assert set(config_entry.data["asked"]) == {other}
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    assert set(config_entry.runtime_data.asked) == {other}
+
+
+async def test_silence_does_not_show_where_the_node_is(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, _node = await _connected(hass, config_entry, mqtt_client, alive=dict(ALIVE, clock=int(time.time()) - 7200))
+    hub.commander.wait_secs = 0.01
+    hub.asked[NODE] = time.time()
+    await hub.commander.send(NODE, "get name")
+    assert set(hub.asked) == {NODE}
+
+
 async def test_a_node_without_a_clock_or_not_known_gets_no_wrong_promise(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client)
     now = time.time()

@@ -235,7 +235,7 @@ async def test_the_old_key_is_kept_30_days_then_dropped_if_no_node_is_on_it(
     later = time.time() + rekey.KEEP_SECS + 60
     with patch("custom_components.meshcore_homeassistant.hub.time.time", return_value=later):
         await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()))
-    assert config_entry.data[CONF_OLD_KEYS] == {}
+    assert not config_entry.data.get(CONF_OLD_KEYS)
     assert set(hub.openers) == {response["public_key"]}
     assert config_entry.runtime_data is hub  # no reload for that
 
@@ -353,9 +353,21 @@ async def test_a_node_that_moved_without_a_new_alive_is_moved_but_not_verified(
         response, _notify = await _replace(hass)
     got = _by_node(response)[NODE]
     assert got["result"] == "moved" and not got["verified"] and "no alive" in got["reason"]
-    # its answer came under the new key: still asked and not heard, also for the hub after the reload
-    assert set(config_entry.data["asked"]) == {NODE} == set(config_entry.runtime_data.asked)
+    # its answer came under the new key: no "probably" about it, also not after the reload
+    assert not config_entry.data["asked"] and not config_entry.runtime_data.asked
     assert response["key_replaced"] and _kept(config_entry.data, [])
+
+
+async def test_a_refused_confirmation_does_not_say_the_node_is_on_the_old_key(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """The refusal opened with the new key: silence on the old one is still "probably has the new key"."""
+    a = Node(NODE_SEED, name="A", refuse={"ver": (17, "50 an hour")}, alive_after=False)
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    hub.commander.wait_secs = 0.05
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05):
+        response, _notify = await _replace(hass)
+    assert _by_node(response)[NODE]["result"] == "failed" and set(hub.asked) == {NODE}
 
 
 async def test_the_only_node_may_have_moved_without_a_word_and_is_not_lost(

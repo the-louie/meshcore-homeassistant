@@ -619,3 +619,37 @@ def test_a_kept_list_is_cleaned_when_it_is_loaded():
     hub = LouHub(None, "entry", OWNER_SEED, "00" * 32)
     hub.book_load({"doc": {"nodes": {"1" * 64: {"added": 5, "f": {"name": ["x", "now"]}}, "2" * 64: {"added": "5"}}}})
     assert hub.book_doc["nodes"] == {"1" * 64: {"added": 5, "f": {}}}
+
+
+@pytest.mark.parametrize(("depth", "opens"), [(book.MAX_DEPTH, True), (book.MAX_DEPTH + 1, False), (5000, False)])
+def test_a_list_nested_too_deep_is_refused_and_brackets_in_a_name_do_not_count(depth, opens):
+    """Python gives up near 1,000 with an error of its own, which stopped the reader. `x` is one deep already."""
+    text = '{"nodes":{},"name":"[[\\"%s","x":%s}' % ("[" * 40, "[" * (depth - 1) + "]" * (depth - 1))
+    payload = book.seal_body(OWNER_SEED, book.deflate(text.encode()), 7)
+    if opens:
+        assert "x" in book.open_book(OWNER_SEED, book.book_ids(OWNER_SEED)[0], payload)[1]
+    else:
+        with pytest.raises(book.Refused) as refused:
+            book.open_book(OWNER_SEED, book.book_ids(OWNER_SEED)[0], payload)
+        assert refused.value.outcome == "bad-body"
+
+
+def test_a_list_cut_to_size_elsewhere_by_another_program_is_not_written_again():
+    many = {f"{secrets.token_hex(32).upper()}": {"added": 1, "removed": None if i < 120 else 1000 + i, "f": {}}
+            for i in range(240)}
+    mine = {"v": 1, "at": 5, "by": "cli", "nodes": many}
+    server = dict(book.prune(mine), at=9, by="web")
+    gone = sorted((k for k, e in server["nodes"].items() if not book.listed(e)), key=lambda k: many[k]["removed"])
+    live = next(k for k in many if book.listed(many[k]))
+    assert len(gone) > 1 and not book.differs(mine, server)
+    shorter = {k: e for k, e in server["nodes"].items() if k != gone[0]}   # the other program kept one removal less
+    assert not book.differs(mine, dict(server, nodes=shorter))
+    assert book.differs(mine, dict(server, nodes={k: e for k, e in shorter.items() if k != live}))      # it lacks a node
+    assert book.differs(mine, dict(server, nodes={**shorter, gone[0]: {"added": 1}}))         # it lists a removed one
+    assert book.differs(mine, dict(server, nodes={**shorter, live: {"added": 1, "f": {"name": ["Old", 1]}}}))
+
+
+def test_a_list_that_fits_is_compared_whole():
+    mine = {"v": 1, "at": 5, "by": "cli", "nodes": {"A" * 64: {"added": 1, "removed": 2}}}
+    assert not book.differs(mine, dict(mine, at=9, by="web"))
+    assert book.differs(mine, dict(mine, nodes={}))         # a removal the server has not heard of

@@ -435,11 +435,11 @@ class LouHub:
         server = self.book_server
         if server is None:
             return bool(self.book_doc["nodes"])
-        try:  # what was written is the book cut to size: cut ours the same way, with the server's `at` and `by`
-            wanted = book.prune({**self.book_doc, "at": server.get("at"), "by": server.get("by")})
+        try:
+            book.prune(self.book_doc)
         except book.TooBig:
             return True  # the write tells the owner
-        return not book.same(wanted, server) or now - int(server.get("at") or 0) > BOOK_REWRITE_SECS
+        return book.differs(self.book_doc, server) or now - int(server.get("at") or 0) > BOOK_REWRITE_SECS
 
     @callback
     def book_schedule(self) -> None:
@@ -538,6 +538,11 @@ class LouHub:
         if asked is None or node is None or not 0 <= now - asked < OFFER_SECS:
             return False
         return node.last_heard is None or node.last_heard.timestamp() <= asked
+
+    def on_its_key(self, key: str) -> None:
+        """The node has answered on the key we think it is on: [may_have_a_new_key] is over, also after a reload."""
+        if self.asked.pop(key, None) is not None and self.on_old_keys_changed is not None:
+            self.on_old_keys_changed()
 
     def offer_key(self, opener: mcc3.Opener, until: float) -> None:
         """A key that nodes are about to be offered: kept like a replaced one, so that a node that
