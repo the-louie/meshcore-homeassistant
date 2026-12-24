@@ -121,7 +121,7 @@ def inflate(data):
 
 def _too_deep(text):
     depth = deepest = 0
-    for c in re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*"', "", text, flags=re.S):
+    for c in re.sub(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)', "", text, flags=re.S):
         depth += (c in "[{") - (c in "]}")
         deepest = max(deepest, depth)
     return deepest > MAX_DEPTH
@@ -358,9 +358,11 @@ def differs(mine, server):
     return not same(mine, server)
 
 
-def prune(doc):
+def prune(doc, server=None):
     """A copy that fits: first without the fields of removed nodes, then without the oldest removal
-    entries. TooBig when even that does not fit; the caller then writes nothing and says so."""
+    entries. A removal of a node that `server` still lists stays: without it the program that lists the
+    node would write it back for ever. TooBig when that does not fit; the caller then writes nothing and
+    says so."""
     if fits(doc):
         return doc
     out = json.loads(canonical(doc))
@@ -369,8 +371,9 @@ def prune(doc):
         out["nodes"][key].pop("f", None)
     if fits(out):
         return out
-    for key in sorted(gone, key=lambda k: (out["nodes"][k].get("removed") or 0, k)):
+    unheard = {key for key, entry in server["nodes"].items() if listed(entry)} if server else set()
+    for key in sorted(set(gone) - unheard, key=lambda k: (out["nodes"][k].get("removed") or 0, k)):
         del out["nodes"][key]
         if fits(out):
             return out
-    raise TooBig("the book is too big even without the removed nodes")
+    raise TooBig("the book is too big even without the old removals")

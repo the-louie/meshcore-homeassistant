@@ -435,10 +435,6 @@ class LouHub:
         server = self.book_server
         if server is None:
             return bool(self.book_doc["nodes"])
-        try:
-            book.prune(self.book_doc)
-        except book.TooBig:
-            return True  # the write tells the owner
         return book.differs(self.book_doc, server) or now - int(server.get("at") or 0) > BOOK_REWRITE_SECS
 
     @callback
@@ -469,7 +465,7 @@ class LouHub:
         if not self.book_needs_write(now):
             return "unchanged"
         try:
-            out = book.prune({**self.book_doc, "at": int(now), "by": BOOK_BY})
+            out = book.prune({**self.book_doc, "at": int(now), "by": BOOK_BY}, self.book_server)
         except book.TooBig:
             persistent_notification.async_create(
                 self.hass,

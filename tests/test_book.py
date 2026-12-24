@@ -421,6 +421,38 @@ async def test_a_book_cut_to_size_is_written_once(hass, config_entry, mqtt_clien
     await _stop(hass, config_entry)
 
 
+async def test_a_removal_that_would_be_cut_away_reaches_the_program_that_lists_the_node(
+    hass, config_entry, mqtt_client, file_upload_ready
+):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    await _settle(hass)
+    many = {secrets.token_hex(32).upper(): {"added": 1, "removed": None if i < 120 else 1000 + i, "f": {}}
+            for i in range(240)}
+    hub.book_set(book.merge(hub.book_doc, doc(many)))
+    await _settle(hass)
+    oldest = min((k for k, e in many.items() if e["removed"]), key=lambda k: many[k]["removed"])
+    assert oldest not in broker.server_book()["nodes"]
+    listed = {k: e for k, e in many.items() if e["removed"] is None}
+    broker.peer_writes(doc({**listed, oldest: {"added": 1, "removed": None, "f": {}}}), hub.book_counter + 1)
+    await _settle(hass)
+    assert not book.listed(broker.server_book()["nodes"][oldest])
+    await _stop(hass, config_entry)
+
+
+async def test_a_book_the_server_holds_is_not_too_big_here(hass, config_entry, mqtt_client, file_upload_ready):
+    """Another program's DEFLATE can be smaller: what it could write needs no write from here."""
+    hub, _broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await _settle(hass)
+    with patch.object(book, "MAX_BODY", 20):
+        assert not hub.book_needs_write(time.time())
+        hub.book_add("B" * 64, "Mast")
+        assert hub.book_needs_write(time.time())
+        hub.book_last_write = 0
+        assert await hub.book_flush() == "too-big"
+    await _stop(hass, config_entry)
+
+
 async def test_an_older_book_put_back_does_not_undo_a_removal(hass, config_entry, mqtt_client, file_upload_ready):
     hub, broker = await _start(hass, config_entry, mqtt_client)
     _alive(hub)
@@ -647,6 +679,31 @@ def test_a_list_cut_to_size_elsewhere_by_another_program_is_not_written_again():
     assert book.differs(mine, dict(server, nodes={k: e for k, e in shorter.items() if k != live}))      # it lacks a node
     assert book.differs(mine, dict(server, nodes={**shorter, gone[0]: {"added": 1}}))         # it lists a removed one
     assert book.differs(mine, dict(server, nodes={**shorter, live: {"added": 1, "f": {"name": ["Old", 1]}}}))
+
+
+def test_a_removal_the_server_has_not_heard_of_is_not_cut_away():
+    """The oldest removal goes first, but not while the server still lists that node: the program that
+    lists it would never hear of the removal, and the two would write over each other for ever."""
+    many = {secrets.token_hex(32).upper(): {"added": 1, "removed": None if i < 120 else 1000 + i, "f": {}}
+            for i in range(240)}
+    mine = {"v": 1, "at": 5, "by": "cli", "nodes": many}
+    oldest, other = sorted((k for k, e in many.items() if e["removed"]), key=lambda k: many[k]["removed"])[:2]
+    server = {"v": 1, "at": 9, "by": "web", "nodes": {oldest: {"added": 1, "f": {}}, other: {"added": 1, "removed": 2}}}
+    assert oldest not in book.prune(mine)["nodes"]
+    out = book.prune(mine, server)
+    assert book.fits(out) and oldest in out["nodes"] and other not in out["nodes"]
+    # When not even that removal fits, nothing is written, and the owner is told.
+    full = {k: ({**e, "removed": None} if k != oldest else e) for k, e in many.items()}
+    with pytest.raises(book.TooBig):
+        book.prune(dict(mine, nodes=full), server)
+
+
+@pytest.mark.parametrize("text", ['"' + '\\"' * 150_000, '"' + '\\"' * 150_000 + "\\", "[" * 40 + '"]]'])
+def test_a_text_without_its_last_quote_is_looked_through_once(text):
+    """Looked for again from every quote, 300,000 characters took minutes. The time is the test's own."""
+    began = time.monotonic()
+    assert book._too_deep(text) is text.startswith("[")
+    assert time.monotonic() - began < 5
 
 
 def test_a_list_that_fits_is_compared_whole():

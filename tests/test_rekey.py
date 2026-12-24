@@ -338,6 +338,7 @@ async def test_a_node_whose_confirm_answer_was_lost_is_found_on_the_new_key_by_i
     new = response["public_key"]
     got = _by_node(response)[NODE2]
     assert got["result"] == "moved" and got["verified"] and b.owner == new
+    assert NODE2 not in config_entry.data["asked"]  # heard on the new key: silence is only silence
     assert _kept(config_entry.data, [])
     hub = config_entry.runtime_data
     await _deliver(hass, hub, _msg(f"mcc/alive/{NODE2}", b.alive()))
@@ -353,9 +354,34 @@ async def test_a_node_that_moved_without_a_new_alive_is_moved_but_not_verified(
         response, _notify = await _replace(hass)
     got = _by_node(response)[NODE]
     assert got["result"] == "moved" and not got["verified"] and "no alive" in got["reason"]
-    # its answer came under the new key: no "probably" about it, also not after the reload
-    assert not config_entry.data["asked"] and not config_entry.runtime_data.asked
+    # The message the broker keeps is still on the old key, so after a reload that key is used until the
+    # node is heard on the new one, and the hint explains the silence.
+    assert set(config_entry.data["asked"]) == {NODE} == set(config_entry.runtime_data.asked)
     assert response["key_replaced"] and _kept(config_entry.data, [])
+
+
+async def test_a_command_that_waited_for_its_turn_does_not_take_the_hint_away(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """It was asked for while the offer was on its way, so the node answers it before the confirmation, on
+    the old key. That says nothing about the key it is on after the confirmation."""
+    a = Node(NODE_SEED, name="A", silent={"ver"}, alive_after=False)
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    hub.commander.wait_secs = 0.3
+    publish, waiting = hub.publish, []
+
+    def while_the_offer_is_out(topic, payload, retain=False):
+        if topic.startswith("mcc/cmd/") and not waiting:
+            waiting.append(hass.loop.call_soon_threadsafe(
+                lambda: waiting.append(hass.async_create_task(hub.commander.send(NODE, "get name")))))
+            time.sleep(0.05)  # this is the publishing thread: the command stands in line before the answer
+        return publish(topic, payload, retain)
+
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05), patch.object(hub, "publish", while_the_offer_is_out):
+        response, _notify = await _replace(hass)
+    assert [command.split()[0] for command, _ in a.heard] == ["rekey", "get", "ver"]
+    assert _by_node(response)[NODE]["result"] == "failed" and a.owner != OWNER
+    assert set(hub.asked) == {NODE}
 
 
 async def test_a_refused_confirmation_does_not_say_the_node_is_on_the_old_key(

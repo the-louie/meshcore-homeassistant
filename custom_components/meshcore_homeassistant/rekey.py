@@ -96,13 +96,14 @@ async def _move(hub, opener: mcc3.Opener, key: str, name: str) -> NodeOutcome:
     if offered.reply.strip().lstrip(">").strip().lower().startswith("err"):
         return NodeOutcome(key, name, FAILED, f"the rekey was refused: {offered.reply.strip()}")
     waiter = hub.waiter(key, opener.public_key)
-    hub.asked[key] = time.time()
+    hub.asked[key] = asked = time.time()
     try:
         confirmed = await commander.send(key, CONFIRM_COMMAND, signer=opener)
         if confirmed.counter is None:  # refused before it was sealed; past that the client may send it yet
             hub.asked.pop(key, None)
             return NodeOutcome(key, name, FAILED, f"the new key was offered but not used: {confirmed.reason}. "
                                                   "The node stays on its key; the offer lapses in 60 minutes.")
+        hub.asked[key] = asked  # a command that waited for its turn may have been answered on the old key
         try:
             await asyncio.wait_for(waiter.wait(), ALIVE_WAIT_SECS)
             verified = True
@@ -120,7 +121,8 @@ async def _move(hub, opener: mcc3.Opener, key: str, name: str) -> NodeOutcome:
     reason = "" if verified else (
         f"its answer opened under the new key, but no alive message under it came in {int(ALIVE_WAIT_SECS)} s"
     )
-    hub.asked.pop(key, None)  # not "probably" any more
+    if verified:  # not "probably" any more; until then the broker's kept alive message is on the old key
+        hub.asked.pop(key, None)
     return NodeOutcome(key, name, MOVED, reason, verified)
 
 
