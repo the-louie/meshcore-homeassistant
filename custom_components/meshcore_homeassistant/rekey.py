@@ -41,7 +41,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 
-from .const import CONF_OLD_KEYS, CONF_PUBLIC_KEY, CONF_SEED, DOMAIN, SOURCE_ALIVE
+from .const import CONF_OLD_KEYS, CONF_PUBLIC_KEY, CONF_SEED, DOMAIN, KEEP_SECS, SOURCE_ALIVE
 from .control import ANSWERED, NO_ANSWER
 from .lou import keyfile, keys, mcc3
 
@@ -55,7 +55,6 @@ ALIVE_WAIT_SECS = 75.0  # a new alive follows the takeover within 5 to 60 s (sec
 BACKUP_DIR = "www"
 BACKUP_PREFIX = "meshcore-key-"
 BACKUP_LIFETIME_SECS = 24 * 3600
-KEEP_SECS = 30 * 24 * 3600  # the replaced key stays this long even with no node seen on it
 
 MOVED = "moved"
 NOT_REACHABLE = "not_reachable"
@@ -147,7 +146,11 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
                 raise RekeyError(f"the key backup file could not be written ({exc.strerror}); no node was asked") from None
             _schedule_delete(hass, _backup_path(hass, url))
             until = time.time() + KEEP_SECS
-            await offer_store(hass, entry.entry_id).async_save({"public": public, "seed": seed, "kept_until": int(until)})
+            offered = {"public": public, "seed": seed, "kept_until": int(until)}
+            await offer_store(hass, entry.entry_id).async_save(offered)
+            if await offer_store(hass, entry.entry_id).async_load() != offered:  # a full disk is only logged
+                await hass.async_add_executor_job(_unlink, _backup_path(hass, url))
+                raise RekeyError("the new key could not be saved; no node was asked")
             hub.offer_key(opener, until)
             _keep(hass, entry, hub)
         stopped = False
@@ -182,6 +185,7 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         old_keys = _kept_keys(hub, public, moved, now)
         not_seen = {"count": _not_seen(hub, moved), "result": "stays on the old key",
                     "old_key_kept_until": int(now + KEEP_SECS)}
+        hub.on_old_keys_changed = None  # this hub has the old lists: until the reload it must not save them over these
         hass.config_entries.async_update_entry(
             entry,
             title=f"lou nodes of {public[: keys.NODE_HEX_LEN]}",

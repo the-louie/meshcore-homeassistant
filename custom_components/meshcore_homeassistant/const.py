@@ -21,3 +21,5 @@ SOURCE_ANNOUNCE = "announce"  # a node without Wi-Fi: its announce in the store,
 SIGNAL_NEW_NODE = f"{DOMAIN}_new_node_{{entry_id}}"
 SIGNAL_BOOK_NODE = f"{DOMAIN}_book_node_{{entry_id}}"  # in the book, not heard yet
 SIGNAL_NODE_UPDATED = f"{DOMAIN}_node_updated_{{entry_id}}_{{key}}"
+
+KEEP_SECS = 30 * 24 * 3600  # the replaced key stays this long even with no node seen on it

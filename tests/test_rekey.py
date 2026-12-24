@@ -19,10 +19,13 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.storage import Store
+from homeassistant.util.file import WriteError
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
 from custom_components.meshcore_homeassistant import rekey
+from custom_components.meshcore_homeassistant.hub import LouHub
 from custom_components.meshcore_homeassistant.const import CONF_OLD_KEYS, CONF_PUBLIC_KEY, CONF_SEED, DOMAIN
 from custom_components.meshcore_homeassistant.lou import keyfile, keys, mcc3
 
@@ -398,6 +401,71 @@ async def test_the_new_key_is_kept_and_on_file_before_a_node_is_asked(
     mqtt_client.publish.side_effect = publish
     response, _notify = await _replace(hass)
     assert seen == [({response["public_key"]}, 1)] * 2
+
+
+async def test_no_node_is_asked_when_the_new_key_cannot_be_saved(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """Home Assistant only logs a store it could not write, so what was saved is read back."""
+    a = Node(NODE_SEED)
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    before = dict(config_entry.data)
+    real = Store._async_write_data
+
+    async def full_disk(self, data):
+        if "offered_key" in self.key:
+            raise WriteError("no space left")
+        await real(self, data)
+
+    with patch.object(Store, "_async_write_data", full_disk), pytest.raises(ServiceValidationError):
+        await _replace(hass)
+    assert a.heard == [] and dict(config_entry.data) == before and set(hub.openers) == {OWNER}
+    assert list((config_dir / "www").glob("*.json")) == []
+
+
+async def test_a_late_alive_before_the_reload_does_not_lose_the_replaced_key(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """B took the new key without a word. Its alive comes after the entry has the new key and before
+    the old hub is stopped: that hub must not save its own list, which has no replaced key."""
+    a, b = Node(NODE_SEED, name="A"), Node(NODE2_SEED, name="B", silent={"ver"}, alive_after=False)
+    hub = await _world(hass, config_entry, mqtt_client, a, b)
+    hub.commander.wait_secs = 0.05
+    reload = hass.config_entries.async_reload
+
+    async def late(entry_id):
+        hub.apply(hub.read(f"mcc/alive/{NODE2}", b.alive().encode(), False))
+        return await reload(entry_id)
+
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05), patch.object(hass.config_entries, "async_reload", late):
+        await _replace(hass)
+    assert SOLAR in config_entry.data[CONF_OLD_KEYS][OWNER]["nodes"]
+    assert OWNER in config_entry.runtime_data.openers
+
+
+@pytest.mark.parametrize("removed", [False, True])
+async def test_an_old_announce_does_not_drop_the_key_a_node_is_on(hass, removed):
+    """The server may still hold an announce from before the node changed key. Both for a node on the
+    list and for one the owner removed, the key stays until the node has had time to say where it is."""
+    seed = "11" * 32
+    public = keys.public_key_hex(seed)
+    hub = LouHub(hass, "e", OWNER_SEED, "22" * 32, old_keys={public: {"seed": seed, "nodes": [NODE], "kept_until": 1}},
+                 book_on=False)
+    if removed:
+        hub.book_doc = {"v": 1, "nodes": {NODE: {"added": 1, "removed": 2, "f": {}}}}
+    node = Node(NODE_SEED, owner=public)
+    hub.apply(hub.read(f"mcc/node/{NODE}", announce_entry(OWNER_SEED, NODE_SEED, ANNOUNCE).encode(), True))
+    assert public in hub.openers
+    alive = hub.read(f"mcc/alive/{NODE}", node.alive().encode(), True)
+    assert alive is not None and alive.owner == public
+    hub.apply(alive)
+    hub.apply(hub.read(f"mcc/node/{NODE}", announce_entry(OWNER_SEED, NODE_SEED, dict(ANNOUNCE, sequence=99)).encode(), True))
+    assert hub.old_nodes[public] == {NODE}, "its alive message beats an announce"
+    assert (hub._hidden if removed else hub.nodes)[NODE].owner == public
+    node.owner = OWNER   # it really moved: its own alive takes it off, and the key goes 30 days after the announce
+    hub.apply(hub.read(f"mcc/alive/{NODE}", node.alive().encode(), True))
+    assert hub.old_nodes[public] == set() and public in hub.openers
+    assert hub._drop_unused_keys(time.time() + rekey.KEEP_SECS + 60) and public not in hub.openers
 
 
 class NoReceipt(Broker):
