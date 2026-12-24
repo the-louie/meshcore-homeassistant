@@ -667,8 +667,8 @@ class LouHub:
         self.connected = False
 
     def publish(self, topic: str, payload: str, retain: bool = False) -> bool:
-        """Publish one sealed command, or the book retained (executor thread). False when the
-        broker did not take it."""
+        """Publish one message, or the book retained (executor thread). False when the broker did not
+        confirm it."""
         client = self._client
         if client is None or not self.connected:
             return False
@@ -680,6 +680,14 @@ class LouHub:
         except (RuntimeError, ValueError):
             return False
         return bool(info.is_published())
+
+    def hand_over(self, topic: str, payload: str) -> bool:
+        """Give one sealed command to the client (executor thread). False only when it can not go out any
+        more: the client keeps a message through a broken connection and sends it when it is back."""
+        client = self._client
+        if client is None or not self.connected:
+            return False
+        return client.publish(topic, payload, qos=1).rc != 15  # MQTT_ERR_QUEUE_SIZE: it did not take it
 
     def _on_pre_connect(self, client, _userdata) -> None:
         """A fresh token before every connect and reconnect: a token lives a day."""

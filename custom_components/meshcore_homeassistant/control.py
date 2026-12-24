@@ -184,12 +184,9 @@ class Commander:
         with self._pending_lock:
             self._pending[(key, counter)] = (k_cmd, future)
         try:
-            published = await self.hass.async_add_executor_job(
-                self.hub.publish, mcc3.command_topic(key), payload
-            )
-            if not published:
+            if not await self.hass.async_add_executor_job(self.hub.hand_over, mcc3.command_topic(key), payload):
                 return self._result(
-                    key, command, REFUSED, False, reason="the broker did not take the command", counter=counter
+                    key, command, REFUSED, False, reason="the command could not be sent", counter=counter
                 )
             try:
                 answer = await asyncio.wait_for(asyncio.shield(future), self.wait_secs)

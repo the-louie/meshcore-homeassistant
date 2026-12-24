@@ -371,11 +371,27 @@ async def test_nothing_is_sent_when_not_connected_or_with_hass_clock_unset(hass,
     assert not mqtt_client.publish.called
 
 
-async def test_a_command_the_broker_did_not_take(hass, config_entry, mqtt_client, file_upload_ready):
+async def test_a_command_the_client_has_no_room_for(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client, {})
-    mqtt_client.publish.side_effect = lambda *a, **k: SimpleNamespace(rc=4, is_published=lambda: False)
+    mqtt_client.publish.side_effect = lambda *a, **k: SimpleNamespace(rc=15)
     result = await hub.commander.send(NODE, "ver")
-    assert result.outcome == control.REFUSED and not result.sent and "broker" in result.reason
+    assert result.outcome == control.REFUSED and not result.sent and "could not be sent" in result.reason
+
+
+async def test_a_command_the_broker_has_not_confirmed_may_still_run(hass, config_entry, mqtt_client, file_upload_ready):
+    """The client keeps it when the connection breaks (rc 4) and sends it when it is back, so it is never
+    "not sent": its answer counts, and silence is no refusal."""
+    hub, node = await _connected(hass, config_entry, mqtt_client, {"ver": (0, "lou-24")})
+
+    def unconfirmed(*args, **kw):
+        node.publish(*args, **kw)
+        return SimpleNamespace(rc=4, is_published=lambda: False)
+
+    mqtt_client.publish.side_effect = unconfirmed
+    assert (await hub.commander.send(NODE, "ver")).reply == "lou-24"
+    hub.commander.wait_secs = 0.01
+    result = await hub.commander.send(NODE, "get name")
+    assert (result.outcome, result.sent) == (control.NO_ANSWER, True) and "may still have run it" in result.reason
 
 
 # -- the counter -----------------------------------------------------------------------------

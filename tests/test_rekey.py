@@ -368,16 +368,16 @@ async def test_a_command_that_waited_for_its_turn_does_not_take_the_hint_away(
     a = Node(NODE_SEED, name="A", silent={"ver"}, alive_after=False)
     hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
     hub.commander.wait_secs = 0.3
-    publish, waiting = hub.publish, []
+    hand_over, waiting = hub.hand_over, []
 
-    def while_the_offer_is_out(topic, payload, retain=False):
+    def while_the_offer_is_out(topic, payload):
         if topic.startswith("mcc/cmd/") and not waiting:
             waiting.append(hass.loop.call_soon_threadsafe(
                 lambda: waiting.append(hass.async_create_task(hub.commander.send(NODE, "get name")))))
             time.sleep(0.05)  # this is the publishing thread: the command stands in line before the answer
-        return publish(topic, payload, retain)
+        return hand_over(topic, payload)
 
-    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05), patch.object(hub, "publish", while_the_offer_is_out):
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05), patch.object(hub, "hand_over", while_the_offer_is_out):
         response, _notify = await _replace(hass)
     assert [command.split()[0] for command, _ in a.heard] == ["rekey", "get", "ver"]
     assert _by_node(response)[NODE]["result"] == "failed" and a.owner != OWNER
@@ -555,6 +555,7 @@ async def test_a_confirm_the_client_sends_later_does_not_lose_the_key(
 ):
     a = Node(NODE_SEED, name="A")
     hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    hub.commander.wait_secs = 0.05
     broker = NoReceipt(hub, a)
     mqtt_client.publish.side_effect = broker.publish
     with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05):
