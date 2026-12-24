@@ -116,6 +116,9 @@ a time: `rekey` signed by the key the node is on, then `ver` signed by the new k
 must open under the new key, then the node's next alive message under the new key. If the
 first node does not move, nothing more is tried and nothing changes. A node that takes the
 offer but never hears the new key stays on its old key, and the offer lapses after 60 minutes.
+If a node may have taken the new key without telling, Home Assistant keeps both keys and follows
+the node to the one it is on; the response then has `new_key_kept`, and the notification has the
+new key's backup file.
 
 Afterwards Home Assistant uses the new key. It keeps the old key for the nodes still on it
 (nodes without Wi-Fi, which this version cannot reach, nodes that failed, and nodes not seen

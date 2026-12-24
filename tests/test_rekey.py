@@ -13,7 +13,7 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace
 import time
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -107,8 +107,9 @@ class Broker:
     def __init__(self, hub, *nodes):
         self.hub, self.nodes = hub, {n.key: n for n in nodes}
 
-    def publish(self, topic, payload, qos=0):
-        self.nodes[topic.rsplit("/", 1)[1]].receive(self.hub, payload)
+    def publish(self, topic, payload, qos=0, retain=False):
+        if topic.startswith("mcc/cmd/"):  # the owner's node book goes past here too
+            self.nodes[topic.rsplit("/", 1)[1]].receive(self.hub, payload)
         return SimpleNamespace(rc=0, wait_for_publish=lambda timeout=None: None, is_published=lambda: True)
 
 
@@ -322,14 +323,14 @@ async def test_a_node_that_takes_the_offer_but_not_the_confirm_stays_on_the_old_
 async def test_a_node_whose_confirm_answer_was_lost_is_found_on_the_new_key_by_its_alive(
     hass, config_entry, mqtt_client, file_upload_ready, config_dir
 ):
-    """It took over but its answer never came: reported failed, yet its new alive opens under the
-    new key, so Home Assistant follows it there and the old key is not kept for it."""
+    """It took over but its answer never came: its new alive opens under the new key, so it moved."""
     a, b = Node(NODE_SEED, name="A"), Node(NODE2_SEED, name="B", silent={"ver"})
     hub = await _world(hass, config_entry, mqtt_client, a, b, solar=False)
     hub.commander.wait_secs = 0.3
     response, _notify = await _replace(hass)
     new = response["public_key"]
-    assert _by_node(response)[NODE2]["result"] == "failed" and b.owner == new
+    got = _by_node(response)[NODE2]
+    assert got["result"] == "moved" and got["verified"] and b.owner == new
     assert _kept(config_entry.data, [])
     hub = config_entry.runtime_data
     await _deliver(hass, hub, _msg(f"mcc/alive/{NODE2}", b.alive()))
@@ -346,6 +347,87 @@ async def test_a_node_that_moved_without_a_new_alive_is_moved_but_not_verified(
     got = _by_node(response)[NODE]
     assert got["result"] == "moved" and not got["verified"] and "no alive" in got["reason"]
     assert response["key_replaced"] and _kept(config_entry.data, [])
+
+
+async def test_the_only_node_may_have_moved_without_a_word_and_is_not_lost(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    """It took the new key, but neither its answer nor an alive message came. Both keys are kept, the
+    new one's backup file stays, and the node is commanded with the new key once it is heard on it."""
+    a = Node(NODE_SEED, name="A", silent={"ver"}, alive_after=False)
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    hub.commander.wait_secs = 0.05
+    with patch.object(rekey, "ALIVE_WAIT_SECS", 0.05):
+        response, notify = await _replace(hass)
+    new = response["new_key_kept"]
+    assert not response["key_replaced"] and a.owner == new != OWNER
+    assert _by_node(response)[NODE]["result"] == "failed" and "either key" in _by_node(response)[NODE]["reason"]
+    assert config_entry.data[CONF_PUBLIC_KEY] == OWNER and config_entry.data[CONF_SEED].upper() == OWNER_SEED
+    kept = config_entry.data[CONF_OLD_KEYS]
+    assert set(kept) == {new} and keys.public_key_hex(kept[new]["seed"]) == new
+    assert abs(kept[new]["kept_until"] - (time.time() + rekey.KEEP_SECS)) < 60
+    path = config_dir / "www" / response["backup_url"].rsplit("/", 1)[1]
+    assert keyfile.open_backup(json.loads(path.read_text()), PASSPHRASE).upper() == kept[new]["seed"].upper()
+    text = notify.call_args.args[1]
+    assert response["backup_url"] in text and "may have taken" in text and "unchanged" in text
+    assert notify.call_args.kwargs["title"] == "MeshCore: command key not replaced"
+    a.silent = set()
+    await hass.config_entries.async_reload(config_entry.entry_id)  # as after a restart
+    hub = config_entry.runtime_data
+    hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
+    mqtt_client.publish.side_effect = Broker(hub, a).publish
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()))
+    assert (await hub.commander.send(NODE, "get name")).ok and a.heard[-1] == ("get name", new)
+    assert config_entry.data[CONF_OLD_KEYS][new]["nodes"] == [NODE]
+
+
+async def test_the_new_key_is_kept_and_on_file_before_a_node_is_asked(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a = Node(NODE_SEED, name="A")
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    broker, seen = Broker(hub, a), []
+
+    def publish(topic, payload, **kw):
+        if topic.startswith("mcc/cmd/"):
+            seen.append((set(config_entry.data.get(CONF_OLD_KEYS, {})), len(list((config_dir / "www").glob("*.json")))))
+        return broker.publish(topic, payload, **kw)
+
+    mqtt_client.publish.side_effect = publish
+    response, _notify = await _replace(hass)
+    assert seen == [({response["public_key"]}, 1)] * 2
+
+
+async def test_no_node_is_asked_when_the_backup_cannot_be_written(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    a = Node(NODE_SEED)
+    hub = await _world(hass, config_entry, mqtt_client, a, solar=False)
+    before = dict(config_entry.data)
+    with patch.object(rekey, "_write_backup", side_effect=OSError(28, "No space left on device")):
+        with pytest.raises(ServiceValidationError):
+            await _replace(hass)
+    assert a.heard == [] and dict(config_entry.data) == before and set(hub.openers) == {OWNER}
+    assert not hub.rekeying, "it can be tried again"
+
+
+async def test_a_backup_left_by_a_restart_is_deleted_within_the_hour(
+    hass, config_entry, mqtt_client, file_upload_ready, config_dir
+):
+    import os
+
+    await _world(hass, config_entry, mqtt_client, Node(NODE_SEED), solar=False)
+    www = config_dir / "www"
+    www.mkdir()
+    old, fresh = www / "meshcore-key-a.json", www / "meshcore-key-b.json"
+    for p in (old, fresh):
+        p.write_text("x")
+    day_ago = time.time() - 24 * 3600 - 5
+    os.utime(old, (day_ago, day_ago))
+    with patch("custom_components.meshcore_homeassistant.beacon_cache", return_value=SimpleNamespace(refresh=AsyncMock())):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(hours=1, seconds=1))
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert not old.exists() and fresh.exists()
 
 
 async def test_the_action_needs_a_passphrase_and_one_key(hass, config_entry, mqtt_client, file_upload_ready, config_dir):

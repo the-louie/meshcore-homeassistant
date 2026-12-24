@@ -158,6 +158,7 @@ class LouHub:
         self._waiters: dict[tuple[str, str], asyncio.Event] = {}
         self.relay_mode: dict[str, str] = {}  # per node: own or any, when a command told it
         self.rekeying = False
+        self.stopped = False  # after async_stop nothing more is heard here
         self.nodes: dict[str, NodeState] = {}
         self._login_seed = login_seed
         self._client_factory = client_factory or _paho_client
@@ -279,6 +280,8 @@ class LouHub:
                 if node.source == SOURCE_ALIVE and node.battery_mv is None and old.battery_mv is not None:
                     node = replace(node, battery_mv=old.battery_mv)  # read with a command; kept
         self.nodes[node.key] = node
+        if node.extra.get("relay") is False:
+            self.relay_mode.pop(node.key, None)  # switched on again it may be either
         self._track_owner(node)
         waiter = self._waiters.get((node.key, node.owner))
         if waiter is not None:
@@ -508,8 +511,12 @@ class LouHub:
         node = self.nodes.get(key)
         return self.openers.get(node.owner, self.opener) if node is not None else self.opener
 
-    def add_opener(self, opener: mcc3.Opener) -> None:
+    def offer_key(self, opener: mcc3.Opener, until: float) -> None:
+        """A key that nodes are about to be offered: kept like a replaced one, so that a node that
+        takes it is followed there whatever becomes of its answer."""
         self.openers = {**self.openers, opener.public_key: opener}
+        self.old_nodes[opener.public_key] = set()
+        self.kept_until[opener.public_key] = until
 
     def old_keys(self) -> dict[str, dict[str, Any]]:
         """The replaced keys still kept, for the config entry."""
@@ -520,9 +527,11 @@ class LouHub:
             if public in self.openers
         }
 
-    def remove_opener(self, public: str) -> None:
-        if public != self.opener.public_key and public not in self.old_nodes:
-            self.openers = {k: v for k, v in self.openers.items() if k != public}
+    def withdraw_key(self, public: str) -> None:
+        """An offered key that no node can have taken."""
+        self.old_nodes.pop(public, None)
+        self.kept_until.pop(public, None)
+        self.openers = {k: v for k, v in self.openers.items() if k != public}
 
     def waiter(self, key: str, owner: str) -> asyncio.Event:
         """Set when a message from node `key` opens under `owner`'s key."""
@@ -689,6 +698,7 @@ class LouHub:
         await self.hass.async_add_executor_job(self._start)
 
     async def async_stop(self) -> None:
+        self.stopped = True
         for cancel in (self._book_timer, self._book_wait):
             if cancel is not None:
                 cancel()

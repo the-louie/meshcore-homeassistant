@@ -3,12 +3,15 @@
 mccontrol-spec `docs/protocol.md` section 13, as mccontrol-cli's `rekey.py` does it per node,
 made autonomous:
 
-1. A new seed is drawn here. It is never logged, shown or returned.
+1. A new seed is drawn here. It is never logged, shown or returned. Before any node is asked,
+   its backup file (5) is written and the entry keeps it beside the key in use: a node can take
+   the new key without its answer coming back, and Home Assistant can stop halfway.
 2. One node at a time, each node with Wi-Fi gets `rekey <new public key>` signed by the key it
    is on; the new key then waits on the node for 60 minutes. A harmless command (`ver`) signed
    by the new key follows: it completes the takeover, and its answer must open under the new
-   keys. A node that answers the rekey but not the confirm stays on its key (the offer lapses
-   in 60 minutes). If the first node does not move, nothing more is tried.
+   keys. A confirm without an answer says nothing: the node's next alive message under the new key
+   shows that it moved. Without one it can be on either key, and both are kept (an offer not taken
+   lapses in 60 minutes). If the first node is not known to have moved, nothing more is tried.
 3. Each moved node is verified by its next alive message opening under the new key.
 4. Once at least one node moved, the new key becomes the entry's key. The replaced key is
    kept for the nodes still on it (nodes without Wi-Fi, which have no relay in this beta;
@@ -69,6 +72,7 @@ class NodeOutcome:
     result: str
     reason: str = ""
     verified: bool = False
+    either: bool = False  # it may have taken the new key: its answer to the confirm never came
 
     def as_dict(self) -> dict[str, Any]:
         return {"node": self.node, "name": self.name, "result": self.result, "reason": self.reason,
@@ -93,12 +97,9 @@ async def _move(hub, opener: mcc3.Opener, key: str, name: str) -> NodeOutcome:
     waiter = hub.waiter(key, opener.public_key)
     try:
         confirmed = await commander.send(key, CONFIRM_COMMAND, signer=opener)
-        if confirmed.outcome != ANSWERED:
-            return NodeOutcome(
-                key, name, FAILED,
-                f"the node took the offer but did not answer the new key ({confirmed.reason}). It stays on "
-                "its key; the offer lapses in 60 minutes.",
-            )
+        if not confirmed.sent:
+            return NodeOutcome(key, name, FAILED, f"the new key was offered but not used: {confirmed.reason}. "
+                                                  "The node stays on its key; the offer lapses in 60 minutes.")
         try:
             await asyncio.wait_for(waiter.wait(), ALIVE_WAIT_SECS)
             verified = True
@@ -106,6 +107,13 @@ async def _move(hub, opener: mcc3.Opener, key: str, name: str) -> NodeOutcome:
             verified = False
     finally:
         hub.drop_waiter(key, opener.public_key)
+    if confirmed.outcome != ANSWERED and not verified:
+        return NodeOutcome(
+            key, name, FAILED,
+            f"the node took the offer but did not answer the new key ({confirmed.reason}). It can be on either key "
+            "and Home Assistant keeps both; an offer it did not take lapses in 60 minutes.",
+            either=True,
+        )
     reason = "" if verified else (
         f"its answer opened under the new key, but no alive message under it came in {int(ALIVE_WAIT_SECS)} s"
     )
@@ -123,12 +131,21 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
     opener = mcc3.Opener(seed)
     try:
         backup = await hass.async_add_executor_job(keyfile.seal, seed, passphrase)
-        hub.add_opener(opener)
         outcomes: list[NodeOutcome] = []
         wifi = sorted(
             (n for n in hub.nodes.values() if n.source == SOURCE_ALIVE),
             key=lambda n: ((n.name or n.short).lower(), n.key),
         )
+        public = opener.public_key
+        url = None
+        if wifi:
+            try:
+                url = await hass.async_add_executor_job(_write_backup, hass, backup)
+            except OSError as exc:
+                raise RekeyError(f"the key backup file could not be written ({exc.strerror}); no node was asked") from None
+            _schedule_delete(hass, _backup_path(hass, url))
+            hub.offer_key(opener, time.time() + KEEP_SECS)
+            _keep(hass, entry, hub)
         stopped = False
         for i, node in enumerate(wifi):
             name = node.name or node.short
@@ -146,12 +163,16 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         moved = {o.node for o in outcomes if o.result == MOVED}
         response: dict[str, Any] = {"key_replaced": bool(moved), "nodes": [o.as_dict() for o in outcomes]}
         if not moved:
-            hub.remove_opener(opener.public_key)
+            if any(o.either for o in outcomes):
+                response.update(new_key_kept=public, backup_url=url)
+                _notify(hass, entry, outcomes, public, url, replaced=False)
+                return response
+            if url is not None:
+                hub.withdraw_key(public)
+                _keep(hass, entry, hub)
+                await hass.async_add_executor_job(_unlink, _backup_path(hass, url))
             _notify(hass, entry, outcomes, None, None)
             return response
-        url = await hass.async_add_executor_job(_write_backup, hass, backup)
-        _schedule_delete(hass, Path(hass.config.path(BACKUP_DIR, url.rsplit("/", 1)[1])))
-        public = opener.public_key
         now = time.time()
         old_keys = _kept_keys(hub, public, moved, now)
         not_seen = {"count": _not_seen(hub, moved), "result": "stays on the old key",
@@ -168,6 +189,18 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         return response
     finally:
         hub.rekeying = False
+
+
+def _keep(hass: HomeAssistant, entry, hub) -> None:
+    """The keys the hub keeps beside the one in use, into the entry."""
+    data = {k: v for k, v in entry.data.items() if k != CONF_OLD_KEYS}
+    if old_keys := hub.old_keys():
+        data[CONF_OLD_KEYS] = old_keys
+    hass.config_entries.async_update_entry(entry, data=data)
+
+
+def _backup_path(hass: HomeAssistant, url: str) -> Path:
+    return Path(hass.config.path(BACKUP_DIR, url.rsplit("/", 1)[1]))
 
 
 def _kept_keys(hub, new_public: str, moved: set[str], now: float) -> dict[str, dict[str, Any]]:
@@ -218,7 +251,8 @@ def _unlink(path: Path) -> None:
 
 
 def sweep_backups(hass: HomeAssistant, now: float | None = None) -> None:
-    """Delete backup files older than 24 hours (a restart loses the timers). Executor."""
+    """Delete backup files older than 24 hours: at the start and every hour, since a restart loses
+    the timers. Executor."""
     folder = Path(hass.config.path(BACKUP_DIR))
     if not folder.is_dir():
         return
@@ -237,7 +271,7 @@ def has_backups(hass: HomeAssistant) -> bool:
 
 
 def _notify(hass: HomeAssistant, entry, outcomes: list[NodeOutcome], public: str | None, url: str | None,
-            not_seen: dict | None = None) -> None:
+            not_seen: dict | None = None, replaced: bool = True) -> None:
     words = {MOVED: "moved", NOT_REACHABLE: "not reachable", FAILED: "failed", NOT_TRIED: "not tried"}
     lines = [f"- {o.name}: {words[o.result]}" + (f" ({o.reason})" if o.reason else "") for o in outcomes]
     if not_seen is not None:
@@ -247,6 +281,13 @@ def _notify(hass: HomeAssistant, entry, outcomes: list[NodeOutcome], public: str
         )
     if url is None:
         head = "No node moved, so the key is unchanged. Nothing else was changed."
+    elif not replaced:
+        head = (
+            f"The key in use is unchanged, but a node may have taken the new key {public[: keys.NODE_HEX_LEN]}. "
+            "Home Assistant keeps the new key for 30 days, and longer if the node shows up on it, and then commands "
+            f"the node with it. [Download the new key's backup file]({url}) within 24 hours and keep it: mccontrol "
+            "needs it if the node did move. If the link answers 404, restart Home Assistant once and open it again."
+        )
     else:
         head = (
             f"The new command key is {public[: keys.NODE_HEX_LEN]}. "
@@ -258,6 +299,6 @@ def _notify(hass: HomeAssistant, entry, outcomes: list[NodeOutcome], public: str
             "until no node uses it."
         )
     persistent_notification.async_create(
-        hass, head + "\n\n" + "\n".join(lines), title="MeshCore: command key replaced" if url else
+        hass, head + "\n\n" + "\n".join(lines), title="MeshCore: command key replaced" if url and replaced else
         "MeshCore: command key not replaced", notification_id=f"{DOMAIN}_{entry.entry_id}_replace_key",
     )

@@ -42,7 +42,7 @@ BOOK_NOTICE = (
 )
 
 BACKUP_LEFT = (
-    "The integration is deleted, but a key backup file made by `replace_key` is still in `/config/www` "
+    "This entry is deleted, but a key backup file made by `replace_key` is still in `/config/www` "
     "(`meshcore-key-….json`). It can be the only copy of your nodes' key: import it into mccontrol first if you "
     "have not. Then delete the file; Home Assistant does it by itself only if it is not restarted within 24 hours "
     "of the replacement."
@@ -101,9 +101,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
         await beacon_cache(hass).refresh(regions_for([hub]))
 
     entry.async_on_unload(async_track_time_interval(hass, _refresh_map, REFRESH, name=f"{DOMAIN} map"))
-    entry.async_on_unload(
-        async_track_time_interval(hass, lambda _now: hub.book_schedule(), BOOK_CHECK, name=f"{DOMAIN} book")
-    )
+
+    @callback
+    def _hourly(_now) -> None:
+        hub.book_schedule()
+        hass.async_add_executor_job(sweep_backups, hass)
+
+    entry.async_on_unload(async_track_time_interval(hass, _hourly, BOOK_CHECK, name=f"{DOMAIN} hourly"))
     return True
 
 

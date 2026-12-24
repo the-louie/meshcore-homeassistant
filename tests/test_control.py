@@ -219,6 +219,44 @@ async def test_a_message_from_the_same_boot_does_not_count_as_a_restart(hass, co
     notify.assert_called_once()
 
 
+async def test_a_reboot_from_the_action_is_judged_the_same_way_and_never_shows_a_false_no_answer(
+    hass, config_entry, mqtt_client, file_upload_ready
+):
+    hub, _node = await _connected(hass, config_entry, mqtt_client, {})
+    hub.commander.wait_secs, hub.commander.restart_secs = 0.05, 0.5
+    action = hass.async_create_task(hass.services.async_call(
+        DOMAIN, "send_command", {"node": NODE, "command": " reboot"}, blocking=True, return_response=True))
+    await asyncio.sleep(0.15)  # the answer is overdue, the node may be starting
+    entity = _entity(hass, NODE, "last_command")
+    assert "no answer" not in hass.states.get(entity).state
+    await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, dict(
+        ALIVE, boot=ALIVE["boot"] + 1, sequence=1))))
+    assert (await action)["outcome"] == "answered"
+    assert hass.states.get(entity).state == "reboot: answered"
+
+
+async def test_a_reload_while_a_node_restarts_is_no_failure(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, _node = await _connected(hass, config_entry, mqtt_client, {})
+    hub.commander.wait_secs, hub.commander.restart_secs = 0.05, 30
+    with patch(NOTIFY) as notify:
+        press = hass.async_create_task(_press(hass, NODE, "reboot"))
+        await asyncio.sleep(0.15)
+        await hass.config_entries.async_reload(config_entry.entry_id)
+        await asyncio.wait_for(press, 5)
+    notify.assert_not_called()
+
+
+async def test_a_relay_that_was_switched_off_elsewhere_forgets_the_mode(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, _node = await _connected(hass, config_entry, mqtt_client, {"set relay any": (0, "OK")})
+    entity = _entity(hass, NODE, "relay", "select")
+    await hub.commander.set_relay(NODE, "any")
+    assert hass.states.get(entity).state == "any"
+    for n, (flags, shown) in enumerate([(0x0A, "off"), (0x0A | mcc3.ALIVE_FLAG_RELAY, "unknown")], 1):
+        await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", alive_payload(OWNER_SEED, NODE, dict(
+            ALIVE, version="lou-24", flags=flags, sequence=ALIVE["sequence"] + n))))
+        assert hass.states.get(entity).state == shown
+
+
 async def test_the_relay_mode_is_kept_over_a_reload(hass, config_entry, mqtt_client, file_upload_ready):
     relaying = dict(ALIVE, flags=ALIVE["flags"] | mcc3.ALIVE_FLAG_RELAY)
     hub, _node = await _connected(hass, config_entry, mqtt_client, {"set relay any": (0, "OK")}, alive=relaying)

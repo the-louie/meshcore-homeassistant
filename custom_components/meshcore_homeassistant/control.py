@@ -150,14 +150,21 @@ class Commander:
 
     async def send(self, key: str, command: str, signer: mcc3.Opener | None = None) -> CommandResult:
         """Check, seal, publish and wait. Returns the result and records it as the node's last.
-        The command is signed by the key the node is on, or by `signer` (replace_key's new key)."""
+        The command is signed by the key the node is on, or by `signer` (replace_key's new key).
+
+        A node often restarts before its answer to `reboot` is out, so silence is then judged by its
+        next alive message: a higher boot number means that it did restart."""
         command = " ".join((command or "").split())
+        node = self.hub.nodes.get(key)
         why = self.check(key, command)
         if why is not None:
             return self._record(self._result(key, command, REFUSED, False, reason=why))
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:  # one at a time per node: a later counter must not arrive first
             result = await self._send(key, command, signer or self.hub.signer(key))
+        if command == commands.REBOOT and result.outcome == NO_ANSWER and node is not None:
+            if await self._restarted(key, node.boot):
+                result = replace(result, outcome=ANSWERED, reason="", reply="The node has restarted.")
         self._learn_relay(result)
         return self._record(result)
 
@@ -244,19 +251,14 @@ class Commander:
         return result
 
     async def reboot(self, key: str) -> CommandResult:
-        """`reboot`. A node often restarts before its answer is out, so silence is judged by its
-        next alive message: a higher boot number means that it did restart."""
-        node = self.hub.nodes.get(key)
         result = await self.send(key, commands.REBOOT)
-        if result.outcome == NO_ANSWER and node is not None and await self._restarted(key, node.boot):
-            return self._record(replace(result, outcome=ANSWERED, reason="", reply="The node has restarted."))
-        if not result.ok:
+        if not result.ok and not self.hub.stopped:  # a hub that was stopped meanwhile cannot tell
             self.notify(result)
         return result
 
     async def _restarted(self, key: str, boot: int) -> bool:
         until = time.monotonic() + self.restart_secs
-        while time.monotonic() < until:
+        while time.monotonic() < until and not self.hub.stopped:
             node = self.hub.nodes.get(key)
             if node is not None and node.boot > boot:
                 return True
