@@ -18,6 +18,7 @@
 - Deleting the integration removes its command counters too, and says so when a key backup file is still in `/config/www`.
 - "No answer" within an hour of a key replacement says that the node probably has the new key already, and that it is
   found again at its next message.
+- An entry in the node list that cannot be used (null, or text for a time) is skipped; the rest of the list is read.
 - The Restart button no longer reports "no answer" when the node restarted before it could answer: its next message, with a
   higher boot number, counts as the answer.
 - The relay mode is kept over a reload and a restart of Home Assistant, and is learnt from `get relay` and `set relay` sent

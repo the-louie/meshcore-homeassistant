@@ -18,6 +18,7 @@ imports differ (this copy's `mcc3` has no signing helpers, so the two are here),
 from __future__ import annotations
 
 import json
+import math
 import secrets
 import struct
 import zlib
@@ -185,7 +186,7 @@ def open_book(seed_hex, id_hex, payload, last_counter=None):
         raise Refused("bad-body") from None
     if not isinstance(doc, dict) or not isinstance(doc.get("nodes"), dict):
         raise Refused("bad-body")
-    return counter, doc
+    return counter, clean(doc)
 
 
 # -- merging ---------------------------------------------------------------------------------
@@ -193,6 +194,34 @@ def open_book(seed_hex, id_hex, payload, last_counter=None):
 def _stamped(item):
     return isinstance(item, list) and len(item) == 2 and isinstance(item[1], (int, float)) \
         and not isinstance(item[1], bool)
+
+
+def _is_time(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def clean(doc):
+    """The book without what no program writes: an entry that is no object or has something else than a
+    number (or null: never) for `added` or `removed`, and a field without a time of its own. One such entry must not stop
+    the rest of the list; what this program knows of the node stays."""
+    def usable(name, item):
+        if name in PLAIN_FIELDS:
+            return item if _stamped(item) and _is_time(item[1]) else None
+        if name in RELAY_FIELDS:
+            return {k: v for k, v in item.items() if _stamped(v) and _is_time(v[1])} if isinstance(item, dict) else None
+        return item                                            # a newer program's own: left alone
+    out = {k: v for k, v in doc.items() if k != "at" or _is_time(v)}
+    out["nodes"] = {}
+    for key, entry in doc["nodes"].items():
+        if not isinstance(entry, dict) or not all(entry.get(k) is None or _is_time(entry[k]) for k in ("added", "removed")):
+            continue
+        entry = dict(entry)
+        if "f" in entry:
+            fields = entry.pop("f")
+            if isinstance(fields, dict):
+                entry["f"] = {n: kept for n, item in fields.items() if (kept := usable(n, item)) is not None}
+        out["nodes"][key] = entry
+    return out
 
 
 def _newer(a, b):

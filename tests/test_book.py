@@ -583,3 +583,29 @@ async def test_the_merged_book_is_kept_in_a_store(hass, config_entry, mqtt_clien
 def test_the_hub_reads_only_its_exact_topic():
     hub = LouHub(None, "entry", OWNER_SEED, "00" * 32)
     assert hub.book_topic == VEC["keys"]["topic"] and "+" not in hub.book_topic
+
+
+# What no program writes, signed by the right key all the same (an older or a broken program): the entries
+# A, B, C, E and F are skipped, G and H lose only the fields that cannot be used, an unknown field stays,
+# and null for `removed` (D) is the ordinary way to say never.
+ODD = (
+    '{"v":1,"at":"now","by":"web","x":[1],"nodes":{"A":null,"B":[1],"C":{"added":"5","f":{}},"D":{"added"'
+    ':5,"removed":null},"E":{"added":true},"F":{"added":1e400},"G":{"added":5,"removed":0,"y":"z","f":{"n'
+    'ame":["Hill",5],"ver":["1","now"],"meshOnly":true,"relayChoice":["own",1e400],"relayHears":{"R":[1,5'
+    '],"S":["x","5"],"T":null,"U":[1,1e400]},"relayPaths":[1],"later":"kept"}},"H":{"added":7,"f":"text"}'
+    ',"I":{}}}'
+)
+
+
+def test_an_entry_that_cannot_be_used_is_skipped_and_the_rest_is_read():
+    payload = book.seal_body(OWNER_SEED, book.deflate(ODD.encode()), 7)
+    counter, doc = book.open_book(OWNER_SEED, book.book_ids(OWNER_SEED)[0], payload)
+    assert counter == 7 and doc == {"v": 1, "by": "web", "x": [1], "nodes": {
+        "G": {"added": 5, "removed": 0, "y": "z",
+              "f": {"name": ["Hill", 5], "relayHears": {"R": [1, 5]}, "later": "kept"}},
+        "D": {"added": 5, "removed": None}, "H": {"added": 7}, "I": {}}}
+    mine = {"v": 1, "at": 9, "by": "cli", "nodes": {k: {"added": 3, "f": {"name": ["Mine", 3]}} for k in "ACG"}}
+    merged = book.merge(mine, doc)                             # it stopped here before
+    assert merged["nodes"]["A"] == mine["nodes"]["A"] and merged["nodes"]["C"] == mine["nodes"]["C"]
+    assert merged["nodes"]["G"]["f"]["name"] == ["Hill", 5] and merged["at"] == 9
+    assert book.prune(merged) == merged and book.clean(merged) == merged
