@@ -585,27 +585,37 @@ def test_the_hub_reads_only_its_exact_topic():
     assert hub.book_topic == VEC["keys"]["topic"] and "+" not in hub.book_topic
 
 
-# What no program writes, signed by the right key all the same (an older or a broken program): the entries
-# A, B, C, E and F are skipped, G and H lose only the fields that cannot be used, an unknown field stays,
-# and null for `removed` (D) is the ordinary way to say never.
-ODD = (
-    '{"v":1,"at":"now","by":"web","x":[1],"nodes":{"A":null,"B":[1],"C":{"added":"5","f":{}},"D":{"added"'
-    ':5,"removed":null},"E":{"added":true},"F":{"added":1e400},"G":{"added":5,"removed":0,"y":"z","f":{"n'
-    'ame":["Hill",5],"ver":["1","now"],"meshOnly":true,"relayChoice":["own",1e400],"relayHears":{"R":[1,5'
-    '],"S":["x","5"],"T":null,"U":[1,1e400]},"relayPaths":[1],"later":"kept"}},"H":{"added":7,"f":"text"}'
-    ',"I":{}}}'
-)
+# A list no program writes, signed by the right key all the same. The same file and the same result are
+# in mccontrol-cli, mccontrol-web and the Home Assistant integration: they share the list.
+ODD = json.loads((pathlib.Path(__file__).parent / "book-odd.json").read_text(encoding="utf-8"))
 
 
-def test_an_entry_that_cannot_be_used_is_skipped_and_the_rest_is_read():
-    payload = book.seal_body(OWNER_SEED, book.deflate(ODD.encode()), 7)
+def test_what_cannot_be_used_is_left_out_and_the_rest_is_read():
+    payload = book.seal_body(OWNER_SEED, book.deflate(ODD["text"].encode()), 7)
     counter, doc = book.open_book(OWNER_SEED, book.book_ids(OWNER_SEED)[0], payload)
-    assert counter == 7 and doc == {"v": 1, "by": "web", "x": [1], "nodes": {
-        "G": {"added": 5, "removed": 0, "y": "z",
-              "f": {"name": ["Hill", 5], "relayHears": {"R": [1, 5]}, "later": "kept"}},
-        "D": {"added": 5, "removed": None}, "H": {"added": 7}, "I": {}}}
-    mine = {"v": 1, "at": 9, "by": "cli", "nodes": {k: {"added": 3, "f": {"name": ["Mine", 3]}} for k in "ACG"}}
-    merged = book.merge(mine, doc)                             # it stopped here before
-    assert merged["nodes"]["A"] == mine["nodes"]["A"] and merged["nodes"]["C"] == mine["nodes"]["C"]
-    assert merged["nodes"]["G"]["f"]["name"] == ["Hill", 5] and merged["at"] == 9
-    assert book.prune(merged) == merged and book.clean(merged) == merged
+    assert counter == 7 and doc == ODD["want"]
+    assert book.clean(doc) == doc
+    first, other = "1" * 64, "A" * 64
+    mine = {"v": 1, "at": 9, "by": "cli", "nodes": {k: {"added": 3, "f": {"name": ["Mine", 3]}} for k in (first, other)}}
+    merged = book.merge(mine, doc)
+    assert merged["nodes"][first] == mine["nodes"][first] and merged["nodes"][other]["f"]["name"] == ["Hill", 5]
+    assert merged["at"] == 9 and book.prune(merged) == merged and book.clean(merged) == merged
+
+
+@pytest.mark.parametrize("word", ["NaN", "Infinity", "-Infinity"])
+def test_a_list_with_a_word_json_does_not_have_is_refused(word):
+    payload = book.seal_body(OWNER_SEED, book.deflate(f'{{"nodes":{{}},"x":{word}}}'.encode()), 7)
+    with pytest.raises(book.Refused) as exc:
+        book.open_book(OWNER_SEED, book.book_ids(OWNER_SEED)[0], payload)
+    assert exc.value.outcome == "bad-body"
+
+
+def test_a_kept_list_does_not_run_into_a_number_without_an_end():
+    assert book.clean({"nodes": {"1" * 64: {"added": 10 ** 400}, "2" * 64: {"added": 5, "x": 10 ** 400}}})["nodes"].keys() == {"2" * 64}
+
+
+def test_a_kept_list_is_cleaned_when_it_is_loaded():
+    """A list the server's cleaned copy always differs from would be written every minute."""
+    hub = LouHub(None, "entry", OWNER_SEED, "00" * 32)
+    hub.book_load({"doc": {"nodes": {"1" * 64: {"added": 5, "f": {"name": ["x", "now"]}}, "2" * 64: {"added": "5"}}}})
+    assert hub.book_doc["nodes"] == {"1" * 64: {"added": 5, "f": {}}}

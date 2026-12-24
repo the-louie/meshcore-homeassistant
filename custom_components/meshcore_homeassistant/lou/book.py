@@ -18,7 +18,7 @@ imports differ (this copy's `mcc3` has no signing helpers, so the two are here),
 from __future__ import annotations
 
 import json
-import math
+import re
 import secrets
 import struct
 import zlib
@@ -58,6 +58,8 @@ VERSION = 1
 BY = ("cli", "web", "ha")
 PLAIN_FIELDS = ("name", "ver", "meshOnly", "relayChoice")
 RELAY_FIELDS = ("relayHears", "relayPaths")
+NODE_KEY = re.compile("[0-9A-F]{64}")
+MAX_TIME = 32503680000            # the year 3000, Unix seconds: beyond it a time is a mistake, milliseconds for one
 
 
 class Refused(mcc3.Refused):
@@ -114,6 +116,10 @@ def inflate(data):
     if not d.eof or d.unconsumed_tail or d.unused_data:
         raise Refused("bad-body")
     return out
+
+
+def _no_constant(name):
+    raise ValueError(f"{name} is not JSON")
 
 
 def body_of(doc):
@@ -181,7 +187,9 @@ def open_book(seed_hex, id_hex, payload, last_counter=None):
     if last_counter is not None and counter < last_counter:
         raise Refused("old-counter")
     try:
-        doc = json.loads(inflate(body).decode("utf-8"))
+        # Numbers as JavaScript reads them: no NaN, and one with too many digits is infinite.
+        doc = json.loads(inflate(body).decode("utf-8"), parse_constant=_no_constant,
+                         parse_int=lambda digits: int(digits) if len(digits) < 17 else float(digits))
     except (UnicodeDecodeError, ValueError):
         raise Refused("bad-body") from None
     if not isinstance(doc, dict) or not isinstance(doc.get("nodes"), dict):
@@ -197,29 +205,40 @@ def _stamped(item):
 
 
 def _is_time(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value < MAX_TIME
+
+
+def _writable(value):
+    """Whether canonical JSON can say it: no infinite number, no half of a character pair."""
+    try:
+        canonical(value)
+    except (ValueError, OverflowError):
+        return False
+    return True
 
 
 def clean(doc):
-    """The book without what no program writes: an entry that is no object or has something else than a
-    number (or null: never) for `added` or `removed`, and a field without a time of its own. One such entry must not stop
-    the rest of the list; what this program knows of the node stays."""
+    """The book without what no program writes: a node whose key is not 64 upper-case hex or whose
+    `added` or `removed` is neither a time nor null (never), a field without a time of its own, and a
+    value JSON cannot say. One such entry must not stop the rest of the list; what this program knows
+    of the node stays. Times are Unix seconds. The web tool's clean() must give the same."""
     def usable(name, item):
         if name in PLAIN_FIELDS:
-            return item if _stamped(item) and _is_time(item[1]) else None
+            return _stamped(item) and _is_time(item[1]) and _writable(item)
         if name in RELAY_FIELDS:
-            return {k: v for k, v in item.items() if _stamped(v) and _is_time(v[1])} if isinstance(item, dict) else None
-        return item                                            # a newer program's own: left alone
-    out = {k: v for k, v in doc.items() if k != "at" or _is_time(v)}
+            return isinstance(item, dict)
+        return item is not None and _writable(item)             # a newer program's own: left alone
+    out = {k: v for k, v in doc.items() if k != "nodes" and (_is_time(v) if k == "at" else _writable(v))}
     out["nodes"] = {}
     for key, entry in doc["nodes"].items():
-        if not isinstance(entry, dict) or not all(entry.get(k) is None or _is_time(entry[k]) for k in ("added", "removed")):
+        if not NODE_KEY.fullmatch(key) or not isinstance(entry, dict) \
+                or not all(entry.get(k) is None or _is_time(entry[k]) for k in ("added", "removed")):
             continue
-        entry = dict(entry)
-        if "f" in entry:
-            fields = entry.pop("f")
-            if isinstance(fields, dict):
-                entry["f"] = {n: kept for n, item in fields.items() if (kept := usable(n, item)) is not None}
+        fields = entry.get("f")
+        entry = {k: v for k, v in entry.items() if k != "f" and _writable(v)}
+        if isinstance(fields, dict):
+            entry["f"] = {n: {r: v for r, v in item.items() if _stamped(v) and _is_time(v[1]) and _writable(v)}
+                          if n in RELAY_FIELDS else item for n, item in fields.items() if usable(n, item)}
         out["nodes"][key] = entry
     return out
 

@@ -450,37 +450,45 @@ async def test_the_advert_button_and_the_nodes_30_minute_limit(hass, config_entr
 
 
 @pytest.mark.parametrize(
-    ("node_on_it", "offered", "ago", "heard_after", "said"),
+    ("asked_ago", "heard_after", "said"),
     [
-        (True, False, 60, False, True),  # its key was replaced, and it has been silent since
-        (False, True, 60, False, True),  # a new key was offered, and it has been silent since
-        (True, False, 3599, False, True),  # the last second of the hour
-        (True, False, 3601, False, False),  # an hour on, an offer it did not take has lapsed
-        (True, False, 60, True, False),  # heard after the replacement: it is where we think it is
-        (False, False, 60, False, False),  # it moved: the replaced key is not its key any more
-        (True, True, 60, False, False),  # heard on the offered key: it is on the new one already
+        (60, False, True),  # asked with a new key, and silent since
+        (3599, False, True),  # the last second of the hour
+        (3601, False, False),  # an hour on, an offer it did not take has lapsed
+        (60, True, False),  # heard after it was asked: it is where we think it is
+        (None, False, False),  # never asked, whatever key was replaced
+        (-60, False, False),  # the clock was set back: nothing is claimed
     ],
 )
 async def test_silence_after_a_key_replacement_says_where_the_node_probably_is(
-    hass, config_entry, mqtt_client, file_upload_ready, node_on_it, offered, ago, heard_after, said
+    hass, config_entry, mqtt_client, file_upload_ready, asked_ago, heard_after, said
 ):
     now = int(time.time())
     clock = now - 10 if heard_after else now - 7200
     hub, _node = await _connected(hass, config_entry, mqtt_client, alive=dict(ALIVE, clock=clock))
     hub.commander.wait_secs = 0.01
-    public = hub.nodes[NODE].owner if node_on_it else "AB" * 32
-    hub.kept_until[public] = now - ago + KEEP_SECS
-    hub.offered = {public} if offered else set()
+    hub.kept_until[hub.nodes[NODE].owner] = now + KEEP_SECS  # its key was replaced just now
+    if asked_ago is not None:
+        hub.asked[NODE] = now - asked_ago
     result = await hub.commander.send(NODE, "get name")
     assert result.outcome == "no_answer" and result.sent
     assert ("probably has the new key" in result.reason) is said
     assert ("the node may still have run it" in result.reason) is not said
 
 
+async def test_a_node_that_answers_on_its_key_is_not_said_to_have_another(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, _node = await _connected(hass, config_entry, mqtt_client, {"get name": (0, "> Hill")},
+                                  alive=dict(ALIVE, clock=int(time.time()) - 7200))
+    hub.asked[NODE] = time.time()
+    assert hub.may_have_a_new_key(NODE, time.time())
+    assert (await hub.commander.send(NODE, "get name")).outcome == "answered"
+    assert not hub.may_have_a_new_key(NODE, time.time())
+
+
 async def test_a_node_without_a_clock_or_not_known_gets_no_wrong_promise(hass, config_entry, mqtt_client, file_upload_ready):
     hub, _node = await _connected(hass, config_entry, mqtt_client)
     now = time.time()
-    hub.kept_until[hub.nodes[NODE].owner] = now + KEEP_SECS
+    hub.asked = {NODE: now, "CD" * 32: now}
     assert not hub.may_have_a_new_key("CD" * 32, now)
     hub.nodes[NODE] = replace(hub.nodes[NODE], last_heard=None)  # a kept message whose node had no clock
     assert hub.may_have_a_new_key(NODE, now)

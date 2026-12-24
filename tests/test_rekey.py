@@ -353,6 +353,8 @@ async def test_a_node_that_moved_without_a_new_alive_is_moved_but_not_verified(
         response, _notify = await _replace(hass)
     got = _by_node(response)[NODE]
     assert got["result"] == "moved" and not got["verified"] and "no alive" in got["reason"]
+    # its answer came under the new key: still asked and not heard, also for the hub after the reload
+    assert set(config_entry.data["asked"]) == {NODE} == set(config_entry.runtime_data.asked)
     assert response["key_replaced"] and _kept(config_entry.data, [])
 
 
@@ -376,7 +378,7 @@ async def test_the_only_node_may_have_moved_without_a_word_and_is_not_lost(
     path = config_dir / "www" / response["backup_url"].rsplit("/", 1)[1]
     assert keyfile.open_backup(json.loads(path.read_text()), PASSPHRASE).upper() == kept[new]["seed"].upper()
     # While the node has not been heard on it, silence is explained; the replacement's own text is not.
-    assert "probably" not in _by_node(response)[NODE]["reason"] and kept[new]["offered"]
+    assert "probably" not in _by_node(response)[NODE]["reason"] and set(hub.asked) == {NODE}
     a.silent = {"get name"}
     assert "probably has the new key" in (await hub.commander.send(NODE, "get name")).reason
     text = notify.call_args.args[1]
@@ -385,7 +387,7 @@ async def test_the_only_node_may_have_moved_without_a_word_and_is_not_lost(
     a.silent = set()
     await hass.config_entries.async_reload(config_entry.entry_id)  # as after a restart
     hub = config_entry.runtime_data
-    assert hub.offered == {new}  # still known as an offer, not as a key a node was on
+    assert set(hub.asked) == {NODE}  # kept over the restart
     hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
     mqtt_client.publish.side_effect = Broker(hub, a).publish
     await _deliver(hass, hub, _msg(f"mcc/alive/{NODE}", a.alive()))
@@ -589,7 +591,7 @@ async def test_an_offered_key_from_long_ago_is_not_brought_back(hass, hass_stora
     await rekey.offer_store(hass, config_entry.entry_id).async_save(offered)
     await rekey.restore_offer(hass, config_entry, now=1_999_999_999)
     kept = config_entry.data[CONF_OLD_KEYS]
-    assert set(kept) == {offered["public"]} and kept[offered["public"]]["offered"]
+    assert set(kept) == {offered["public"]}
     # a node is found on it meanwhile: the next start must not empty that list
     data = {**config_entry.data, CONF_OLD_KEYS: {offered["public"]: {**kept[offered["public"]], "nodes": [NODE]}}}
     hass.config_entries.async_update_entry(config_entry, data=data)

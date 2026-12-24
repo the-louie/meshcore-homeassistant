@@ -27,7 +27,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from .const import CONF_BOOK, CONF_OLD_KEYS, CONF_SEED, DOMAIN
+from .const import CONF_ASKED, CONF_BOOK, CONF_OLD_KEYS, CONF_SEED, DOMAIN
 from .beacon_map import REFRESH, beacon_cache, regions_for
 from .control import Commander, counter_store
 from .hub import LouHub, login_seed
@@ -71,6 +71,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LouConfigEntry) -> bool:
         entry.data[CONF_SEED],
         login_seed(hass, entry.entry_id),
         old_keys=entry.data.get(CONF_OLD_KEYS),
+        asked=entry.data.get(CONF_ASKED),
         book_on=entry.options.get(CONF_BOOK, True),
     )
     hub.commander = Commander(hass, hub, entry.entry_id)

@@ -41,7 +41,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 
-from .const import CONF_OLD_KEYS, CONF_PUBLIC_KEY, CONF_SEED, DOMAIN, KEEP_SECS, SOURCE_ALIVE
+from .const import CONF_ASKED, CONF_OLD_KEYS, CONF_PUBLIC_KEY, CONF_SEED, DOMAIN, KEEP_SECS, SOURCE_ALIVE
 from .control import ANSWERED, NO_ANSWER
 from .lou import keyfile, keys, mcc3
 
@@ -96,9 +96,11 @@ async def _move(hub, opener: mcc3.Opener, key: str, name: str) -> NodeOutcome:
     if offered.reply.strip().lstrip(">").strip().lower().startswith("err"):
         return NodeOutcome(key, name, FAILED, f"the rekey was refused: {offered.reply.strip()}")
     waiter = hub.waiter(key, opener.public_key)
+    hub.asked[key] = time.time()
     try:
         confirmed = await commander.send(key, CONFIRM_COMMAND, signer=opener)
         if confirmed.counter is None:  # refused before it was sealed; past that the client may send it yet
+            hub.asked.pop(key, None)
             return NodeOutcome(key, name, FAILED, f"the new key was offered but not used: {confirmed.reason}. "
                                                   "The node stays on its key; the offer lapses in 60 minutes.")
         try:
@@ -129,6 +131,7 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         raise RekeyError("a key replacement is already running")
     replaced = False
     hub.rekeying = True
+    hub.asked = {}
     seed = secrets.token_hex(32)
     opener = mcc3.Opener(seed)
     try:
@@ -173,6 +176,7 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
         if not moved:
             if any(o.either for o in outcomes):
                 response.update(new_key_kept=public, backup_url=url)
+                _keep(hass, entry, hub)  # with who was asked
                 _notify(hass, entry, outcomes, public, url, replaced=False)
                 return response
             if url is not None:
@@ -191,7 +195,8 @@ async def replace_key(hass: HomeAssistant, entry: LouConfigEntry, passphrase: st
             entry,
             title=f"lou nodes of {public[: keys.NODE_HEX_LEN]}",
             unique_id=public,
-            data={**entry.data, CONF_SEED: seed, CONF_PUBLIC_KEY: public, CONF_OLD_KEYS: old_keys},
+            data={**entry.data, CONF_SEED: seed, CONF_PUBLIC_KEY: public, CONF_OLD_KEYS: old_keys,
+                  CONF_ASKED: dict(hub.asked)},
         )
         response.update(public_key=public, backup_url=url, not_seen=not_seen)
         _notify(hass, entry, outcomes, public, url, not_seen)
@@ -222,14 +227,16 @@ async def restore_offer(hass: HomeAssistant, entry, now: float | None = None) ->
     old_keys = entry.data.get(CONF_OLD_KEYS) or {}
     if offered["public"] == entry.data.get(CONF_PUBLIC_KEY) or offered["public"] in old_keys:
         return
-    kept = {"seed": offered["seed"], "nodes": [], "kept_until": offered["kept_until"], "offered": True}
+    kept = {"seed": offered["seed"], "nodes": [], "kept_until": offered["kept_until"]}
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_OLD_KEYS: {**old_keys, offered["public"]: kept}})
 
 
 def _keep(hass: HomeAssistant, entry, hub) -> None:
     """The keys the hub keeps beside the one in use, into the entry."""
-    data = {k: v for k, v in entry.data.items() if k != CONF_OLD_KEYS}
+    data = {k: v for k, v in entry.data.items() if k not in (CONF_OLD_KEYS, CONF_ASKED)}
+    if hub.asked:
+        data[CONF_ASKED] = dict(hub.asked)
     if old_keys := hub.old_keys():
         data[CONF_OLD_KEYS] = old_keys
     hass.config_entries.async_update_entry(entry, data=data)

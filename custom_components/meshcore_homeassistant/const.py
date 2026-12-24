@@ -13,6 +13,7 @@ CONF_CHEMISTRY = "chemistry"
 CONF_NODE = "node"
 CONF_MAP_REGIONS = "map_regions"  # IATA codes the map card fetches besides the nodes' own
 CONF_BOOK = "book"  # the owner's node book on the command server (W-42), on by default
+CONF_ASKED = "asked"  # {node key: unix time}: nodes asked with a new key, and silent since
 CONF_OLD_KEYS = "old_keys"  # {public key: {"seed": ..., "nodes": [node keys still on it]}}
 
 SOURCE_ALIVE = "alive"  # a node with Wi-Fi: its retained alive message on mcc/alive/<KEY>

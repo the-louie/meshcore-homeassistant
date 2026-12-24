@@ -143,6 +143,7 @@ class LouHub:
         login_seed: str,
         client_factory: Callable[[], Any] | None = None,
         old_keys: dict[str, dict[str, Any]] | None = None,
+        asked: dict[str, float] | None = None,
         book_on: bool = True,
     ) -> None:
         self.hass = hass
@@ -154,7 +155,7 @@ class LouHub:
         self.openers: dict[str, mcc3.Opener] = {self.opener.public_key: self.opener}
         self.old_nodes: dict[str, set[str]] = {}
         self.kept_until: dict[str, float] = {}  # a replaced key stays at least this long (unix secs)
-        self.offered: set[str] = set()  # of the kept keys, those offered to nodes but not in use
+        self.asked: dict[str, float] = dict(asked or {})  # may_have_a_new_key: when a node was asked with a new key
         for public, kept in (old_keys or {}).items():
             opener = mcc3.Opener(kept["seed"])
             if opener.public_key != public or public == self.opener.public_key:
@@ -162,8 +163,6 @@ class LouHub:
             self.openers = {**self.openers, public: opener}
             self.old_nodes[public] = set(kept.get("nodes") or ())
             self.kept_until[public] = float(kept.get("kept_until") or 0)
-            if kept.get("offered"):
-                self.offered.add(public)
         self._drop_unused_keys()
         self.on_old_keys_changed: Callable[[], None] | None = None
         self._waiters: dict[tuple[str, str], asyncio.Event] = {}
@@ -520,7 +519,7 @@ class LouHub:
     def book_load(self, data: dict[str, Any] | None) -> None:
         if not data or not isinstance(data.get("doc"), dict) or not isinstance(data["doc"].get("nodes"), dict):
             return
-        self.book_doc = data["doc"]
+        self.book_doc = book.clean(data["doc"])
         self.book_counter = int(data.get("counter") or 0)
         self.book_last_write = float(data.get("last_write") or 0)
         self.book_written_id = data.get("id")
@@ -533,17 +532,12 @@ class LouHub:
         return self.openers.get(node.owner, self.opener) if node is not None else self.opener
 
     def may_have_a_new_key(self, key: str, now: float) -> bool:
-        """Whether the node was on a key replaced in the last hour, or was offered a new one then, and
-        has sent nothing since: it may be on the new key already. An offer not taken lapses in an hour."""
-        node = self.nodes.get(key)
-        if node is None:
+        """Whether the node took the offer of a new key and was asked with it in the last hour, and has
+        sent nothing since: it is probably on the new key. An offer not taken lapses in an hour."""
+        asked, node = self.asked.get(key), self.nodes.get(key)
+        if asked is None or node is None or not 0 <= now - asked < OFFER_SECS:
             return False
-        heard = node.last_heard.timestamp() if node.last_heard is not None else 0
-        for public, until in list(self.kept_until.items()):
-            since = until - KEEP_SECS
-            if (node.owner == public) != (public in self.offered) and heard <= since and now - since < OFFER_SECS:
-                return True
-        return False
+        return node.last_heard is None or node.last_heard.timestamp() <= asked
 
     def offer_key(self, opener: mcc3.Opener, until: float) -> None:
         """A key that nodes are about to be offered: kept like a replaced one, so that a node that
@@ -551,13 +545,12 @@ class LouHub:
         self.openers = {**self.openers, opener.public_key: opener}
         self.old_nodes[opener.public_key] = set()
         self.kept_until[opener.public_key] = until
-        self.offered.add(opener.public_key)
 
     def old_keys(self) -> dict[str, dict[str, Any]]:
         """The replaced keys still kept, for the config entry."""
         return {
             public: {"seed": self.openers[public].seed, "nodes": sorted(nodes),
-                     "kept_until": int(self.kept_until.get(public, 0)), "offered": public in self.offered}
+                     "kept_until": int(self.kept_until.get(public, 0))}
             for public, nodes in self.old_nodes.items()
             if public in self.openers
         }
