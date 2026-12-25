@@ -1,7 +1,9 @@
 name: Validate
 
 on:
+  # Branches only: a tag points at a commit that has already passed on main.
   push:
+    branches: ["**"]
   pull_request:
   schedule:
     - cron: "0 4 * * 1"
