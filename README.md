@@ -165,7 +165,7 @@ of its own. It needs a GitHub account connected, and an administrator:
 1. Go to **Settings**, **Marketplace**. The first time, read the warning and accept it.
 2. Choose **Add from link** (top right), paste `https://github.com/the-louie/meshcore-homeassistant` and select
    **Add**. If it asks for a type, choose **Integration**.
-3. Open the integration's page, select **Install**, check the version and select **Install** again. To get a beta,
+3. Open the integration's page (tab **Browse**, group **New**, click its name), select **Install**, check the version and select **Install** again. To get a beta,
    first open the three-dot menu on that page (not the one in the list), select **Include pre-releases** and then
    **Include**.
 4. Restart Home Assistant.
