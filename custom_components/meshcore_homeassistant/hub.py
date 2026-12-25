@@ -469,9 +469,9 @@ class LouHub:
         except book.TooBig:
             persistent_notification.async_create(
                 self.hass,
-                "Your node book is too big for the command server even without the removed nodes, so it was not "
+                "Your node list is too big for the command server even without the removed nodes, so it was not "
                 "written. Remove nodes you no longer use.",
-                title="MeshCore: node book not written",
+                title="MeshCore: node list not written",
                 notification_id=f"{DOMAIN}_{self.entry_id}_book_too_big",
             )
             return "too-big"
