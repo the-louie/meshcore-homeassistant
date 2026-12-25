@@ -208,7 +208,10 @@ async def test_a_relay_that_says_nothing(hass, config_entry, mqtt_client, file_u
     fake.silent, hub.commander.relay_wait_secs = True, 0.01
     result = await hub.commander.reboot(SOLAR)  # and no waiting for an alive message that never comes
     assert (result.outcome, result.sent) == ("no_answer", True) and "SE-JKP-LOUTEST said nothing, and no answer" in result.reason
-    assert not hub.commander._pending and len(fake.forwards) == 1
+    assert "usual for a restart" in result.reason
+    silent = await hub.commander.send(SOLAR, "ver")  # said about a restart only
+    assert silent.outcome == "no_answer" and "restart" not in silent.reason
+    assert not hub.commander._pending and len(fake.forwards) == 2
 
 
 async def test_an_answer_that_is_not_the_nodes_to_this_command_is_not_believed(hass, config_entry, mqtt_client, file_upload_ready):

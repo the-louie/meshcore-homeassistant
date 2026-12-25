@@ -194,6 +194,9 @@ class Commander:
         if command == commands.REBOOT and result.outcome == NO_ANSWER and node.source == SOURCE_ALIVE:
             if await self._restarted(key, node.boot):
                 result = replace(result, outcome=ANSWERED, reason="", reply="The node has restarted.")
+        elif command == commands.REBOOT and result.outcome == NO_ANSWER:
+            # A node without Wi-Fi sends no alive message that would tell. Seen on an nRF52 node 2026-12-25.
+            result = replace(result, reason=f"{result.reason}. That is usual for a restart: the node restarts before it answers")
         self._learn_relay(result)
         return self._record(result)
 

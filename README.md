@@ -20,7 +20,7 @@ A node with Wi-Fi also has:
 
 | Entity | Notes |
 |---|---|
-| Restart (button) | Sends `reboot` |
+| Restart (button) | Sends `reboot`. A node without Wi-Fi usually restarts before it answers, so "no answer" is normal there |
 | Send advert (button) | Sends `advert` (lou-21 and later). The node sends at most one remote advert per 30 minutes and refuses more, saying when the next may go; a lou-20 node refuses it as not allowed |
 | Read battery now (button) | Sends `get sensors` and fills Battery voltage |
 | Refresh (button) | Sends `get stats`, `neighbors` and `get relay`, and fills the sensors below and the relay mode |
