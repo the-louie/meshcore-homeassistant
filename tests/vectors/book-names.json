@@ -1,0 +1,144 @@
+{
+ "_source": "sweden-mesh/mccontrol-spec v0.9.3, vectors/mcc3-vectors.json, book.names",
+ "_names": "a node's name: what a tool has (`here`) and the server's list (`book`), each [name, time] or null, and the name the node gives itself (`own`). After a sync, the node's own name and one more sync the tool shows `shown` and the list holds `kept`. A time under 1000000000 is a name the node gave itself; an empty name with a later time is one the owner cleared, and it stays in the list.",
+ "names": [
+  {
+   "name": "N1 cleared here, the list has the old name",
+   "here": [
+    "",
+    1796000000
+   ],
+   "book": [
+    "Meadow",
+    1795000000
+   ],
+   "own": "Node",
+   "shown": "Node",
+   "kept": [
+    "",
+    1796000000
+   ]
+  },
+  {
+   "name": "N2 cleared in another tool",
+   "here": [
+    "Meadow",
+    1795000000
+   ],
+   "book": [
+    "",
+    1796000000
+   ],
+   "own": "Node",
+   "shown": "Node",
+   "kept": [
+    "",
+    1796000000
+   ]
+  },
+  {
+   "name": "N3 cleared in another tool, the node's own name stands here",
+   "here": [
+    "Node",
+    1
+   ],
+   "book": [
+    "",
+    1796000000
+   ],
+   "own": "Node",
+   "shown": "Node",
+   "kept": [
+    "",
+    1796000000
+   ]
+  },
+  {
+   "name": "N4 cleared here, named later in another tool",
+   "here": [
+    "",
+    1795000000
+   ],
+   "book": [
+    "Hill",
+    1796000000
+   ],
+   "own": "Node",
+   "shown": "Hill",
+   "kept": [
+    "Hill",
+    1796000000
+   ]
+  },
+  {
+   "name": "N5 cleared in the list, new here",
+   "here": null,
+   "book": [
+    "",
+    1796000000
+   ],
+   "own": "Node",
+   "shown": "Node",
+   "kept": [
+    "",
+    1796000000
+   ]
+  },
+  {
+   "name": "N6 named in the list, new here",
+   "here": null,
+   "book": [
+    "Meadow",
+    1795000000
+   ],
+   "own": "Node",
+   "shown": "Meadow",
+   "kept": [
+    "Meadow",
+    1795000000
+   ]
+  },
+  {
+   "name": "N7 no name anywhere",
+   "here": null,
+   "book": null,
+   "own": "Node",
+   "shown": "Node",
+   "kept": [
+    "Node",
+    1
+   ]
+  },
+  {
+   "name": "N8 a name from before the list had times",
+   "here": null,
+   "book": [
+    "Meadow",
+    0
+   ],
+   "own": "Node",
+   "shown": "Meadow",
+   "kept": [
+    "Meadow",
+    1000000000
+   ]
+  },
+  {
+   "name": "N9 a name from before the list had times, cleared in another tool",
+   "here": [
+    "Meadow",
+    0
+   ],
+   "book": [
+    "",
+    1796000000
+   ],
+   "own": "Node",
+   "shown": "Node",
+   "kept": [
+    "",
+    1796000000
+   ]
+  }
+ ]
+}

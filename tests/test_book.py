@@ -35,6 +35,7 @@ from .sealing import alive_payload, announce_entry
 FREEZER = None
 VECTORS = pathlib.Path(__file__).parent / "vectors"
 VEC = json.loads((VECTORS / "mcc3-vectors.json").read_text(encoding="utf-8"))["book"]
+NAMES = json.loads((VECTORS / "book-names.json").read_text(encoding="utf-8"))["names"]
 NODE_SEED = "A0A1A2A3A4A5A6A7A8A9AAABACADAEAFB0B1B2B3B4B5B6B7B8B9BABBBCBDBEBF"
 NODE = keys.public_key_hex(NODE_SEED)
 SOLAR_SEED = "C0C1C2C3C4C5C6C7C8C9CACBCCCDCECFD0D1D2D3D4D5D6D7D8D9DADBDCDDDEDF"
@@ -472,6 +473,25 @@ async def test_an_undated_name_that_is_no_name_is_not_the_owners(hass, config_en
     _alive(hub, sequence=6)
     await hass.async_block_till_done()
     assert hub.book_doc["nodes"][NODE]["f"]["name"] == ["SE-JKP-LOUTEST", 1]
+    await _stop(hass, config_entry)
+
+
+@pytest.mark.parametrize("case", NAMES, ids=lambda case: case["name"][:2])
+async def test_the_name_cases_every_tool_shares(hass, config_entry, mqtt_client, file_upload_ready, case):
+    """A live node is always shown by the name it says; what the list holds is the same in every tool."""
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+
+    def listed(name):
+        return doc({NODE: {**MINE, "f": {"name": name} if name else {}}})
+
+    hub.book_load({"doc": listed(case["here"])})
+    if case["book"]:
+        broker.peer_writes(listed(case["book"]), 1796000000)
+        await _settle(hass)
+    _alive(hub, name=case["own"])
+    await _settle(hass)
+    await _settle(hass)
+    assert broker.server_book()["nodes"][NODE]["f"]["name"] == case["kept"]
     await _stop(hass, config_entry)
 
 
