@@ -127,7 +127,9 @@ class Commander:
 
     async def _load(self) -> dict[str, int]:
         if self._counters is None:
-            self._counters = dict(await self._store.async_load() or {})
+            stored = dict(await self._store.async_load() or {})
+            if self._counters is None:  # another command may have loaded them, and counted, meanwhile
+                self._counters = stored
         return self._counters
 
     async def next_counter(self, key: str, now: float) -> int:

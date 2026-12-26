@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Commands to a node without Wi-Fi: **Restart**, **Send advert**, **Read battery now** and `send_command` go through one of
+  your own nodes with Wi-Fi that relays, and the answer comes back the same way. One press is one transmission; nothing is
+  sent again by itself. The README has the details under "Nodes without Wi-Fi".
 - The first start with the node list on no longer replaces the names you gave your nodes with the names the nodes give
   themselves. A name that beta.4 already replaced has to be put back once, in mccontrol.
 

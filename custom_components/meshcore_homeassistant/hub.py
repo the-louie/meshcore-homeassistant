@@ -294,6 +294,8 @@ class LouHub:
             old = self._hidden.get(node.key)
             if old is not None and old.source == SOURCE_ALIVE and node.source == SOURCE_ANNOUNCE:
                 return  # a node with an alive message of its own needs no announce
+            if old is not None and old.source == node.source and (node.boot, node.sequence) < (old.boot, old.sequence):
+                return  # a stale copy: its name must not count as a new one
             self._book_evidence(node, old)
             self._hidden[node.key] = node
             self._track_owner(node)  # the owner may add it back: its key must still be here

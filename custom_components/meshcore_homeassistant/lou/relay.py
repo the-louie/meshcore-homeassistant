@@ -38,6 +38,7 @@ RESPONSE_MIN = 1 + mcc3.NONCE_LEN + 9 + mcc3.TAG_LEN
 
 ROUTE_DIRECT, ROUTE_FLOOD = 0, 1  # a flood stays within the relay's home region
 ANSWERED, NO_ANSWER, REPLAY = 0, 1, 4
+ALIVE = "alive"  # const.SOURCE_ALIVE: a node that sends alive messages is on MQTT
 ONLINE_SECS = 40 * 60  # a node with Wi-Fi says it is alive every 15 minutes: two may be lost
 STATUSES = (
     "answered", "no-answer", "off", "expired", "replay", "bad-body", "busy", "rate-limited", "clock-unset",
@@ -190,12 +191,13 @@ def open_forward_result(k_fwd: bytes, payload) -> dict:
 def pick(nodes, target, now: float):
     """The owner's node to send through, and the route: `(node, route)`, or None. First the one that
     heard the target itself: it sends straight to it, one transmission. Else the one that caught
-    it over hops, else the one heard last, with a flood, since no way there is known. A relay is
-    online, relays, and is on the same command key as the target."""
+    it over hops, else the one heard last, with a flood, since no way there is known. A relay has
+    Wi-Fi (the forward reaches it over MQTT), is online, relays, and is on the same command key as the target."""
     relays = [
         node
         for node in nodes
-        if node.key != target.key and node.owner == target.owner and node.extra.get("relay") is True
+        if node.key != target.key and node.owner == target.owner
+        and node.source == ALIVE and node.extra.get("relay") is True
         and node.last_heard is not None and now - node.last_heard.timestamp() < ONLINE_SECS
     ]  # fmt: skip
     if not relays:

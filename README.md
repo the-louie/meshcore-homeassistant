@@ -137,7 +137,7 @@ the node to the one it is on; the response then has `new_key_kept`, and the noti
 new key's backup file.
 
 Afterwards Home Assistant uses the new key. It keeps the old key for the nodes still on it
-(nodes without Wi-Fi, which this version cannot reach, nodes that failed, and nodes not seen
+(nodes without Wi-Fi, which get no new key this way, nodes that failed, and nodes not seen
 yet) for 30 days, and after that drops it only if no node has been seen on it. The response lists each node as moved, not reachable, failed (with the
 reason) or not tried.
 

@@ -275,3 +275,22 @@ async def test_not_connected_clock_unset_or_not_taken_by_the_broker(hass, config
     hub.connected = False
     result = await hub.commander.send(SOLAR, "ver")
     assert "not connected" in result.reason and not fake.forwards and not hub.commander._pending
+
+
+async def test_two_first_commands_at_once_keep_both_counters(hass, config_entry, mqtt_client, file_upload_ready):
+    """After a start the counters are read from storage once. Two commands that both wait for that reading
+    must not undo each other's count: the node refuses a counter it has seen."""
+    hub, _fake = await _bench(hass, config_entry, mqtt_client)
+    now = time.time()
+    ahead = int(now) + 5000  # a stored counter ahead of the clock: there the clock does not hide a lost count
+    commander = control.Commander(hass, hub, config_entry.entry_id)
+
+    async def slowly():
+        await asyncio.sleep(0.01)
+        return {NODE: ahead, SOLAR: ahead}
+
+    with patch.object(commander._store, "async_load", side_effect=slowly):
+        first = await asyncio.gather(commander.next_counter(NODE, now), commander.next_counter(SOLAR, now))
+        then = [await commander.next_counter(key, now) for key in (NODE, SOLAR)]
+    assert first == [ahead + 1, ahead + 1]
+    assert then == [ahead + 2, ahead + 2]

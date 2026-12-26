@@ -166,9 +166,9 @@ def test_a_result_with_a_status_from_a_newer_relay_opens_and_impossible_lengths_
 NOW = 1798150000
 
 
-def _node(key, ago=60, relays=True, owner="A", catcher=None):
+def _node(key, ago=60, relays=True, owner="A", catcher=None, source="alive"):
     heard = None if ago is None else datetime.fromtimestamp(NOW - ago, UTC)
-    return SimpleNamespace(key=key, owner=owner, extra={"relay": relays}, last_heard=heard, catcher=catcher)
+    return SimpleNamespace(key=key, owner=owner, extra={"relay": relays}, last_heard=heard, catcher=catcher, source=source)
 
 
 def _target(caught_by=None, hops=0):
@@ -193,6 +193,8 @@ def _target(caught_by=None, hops=0):
         (_target(), [_node("a", relays=None)], None),  # an announce or an old node does not say
         (_target(), [_node("a", owner="B")], None),  # on another command key
         (_target(), [_node("T")], None),  # itself
+        (_target(), [_node("a", 1, source="announce")], None),  # no Wi-Fi: the forward would never reach it
+        (_target("a"), [_node("a", 1, source="announce"), _node("b", 900)], ("b", relay.ROUTE_FLOOD)),
         (_target(), [], None),
     ],
 )

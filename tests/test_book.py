@@ -733,6 +733,22 @@ async def test_the_merged_book_is_kept_in_a_store(hass, config_entry, mqtt_clien
     await _stop(hass, config_entry)
 
 
+async def test_an_old_message_of_a_removed_node_does_not_rename_it(hass, config_entry, mqtt_client, file_upload_ready):
+    """A removed node is still listened to, in case the owner adds it back. An older message that comes late
+    must not look like a rename, which would replace the owner's name; a later one is a rename."""
+    entry = {"added": 1795000000, "removed": 1795000001, "f": {"name": ["My label", 1795000000]}}
+    hub, _broker = await _start(hass, config_entry, mqtt_client, (doc({NODE: entry}), 1796000000))
+
+    async def name_after(sequence, name):
+        _alive(hub, sequence=sequence, name=name)
+        await hass.async_block_till_done()
+        return hub.book_doc["nodes"][NODE]["f"]["name"][0]
+
+    assert await name_after(9, "New") == "My label"
+    assert await name_after(5, "Old") == "My label"
+    assert await name_after(10, "Newer") == "Newer"
+
+
 def test_the_hub_reads_only_its_exact_topic():
     hub = LouHub(None, "entry", OWNER_SEED, "00" * 32)
     assert hub.book_topic == VEC["keys"]["topic"] and "+" not in hub.book_topic
