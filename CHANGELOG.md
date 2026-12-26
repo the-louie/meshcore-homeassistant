@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The first start with the node list on no longer replaces the names you gave your nodes with the names the nodes give
+  themselves. A name that beta.4 already replaced has to be put back once, in mccontrol.
+
 ## 0.3.0-beta.4
 
 - The owner's node book (W-42): Home Assistant reads and writes the sealed node list on the

@@ -23,6 +23,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from custom_components.meshcore_homeassistant import hub as hub_module
 from custom_components.meshcore_homeassistant import async_remove_config_entry_device
 from custom_components.meshcore_homeassistant.const import CONF_BOOK, DOMAIN
 from custom_components.meshcore_homeassistant.hub import BOOK_NOT_HEARD_MODEL, LouHub
@@ -274,6 +275,8 @@ async def test_alive_evidence_is_written_at_most_once_a_minute(hass, config_entr
     assert written["by"] == "ha"
     f = written["nodes"][NODE]["f"]
     assert (f["name"][0], f["ver"][0], f["meshOnly"][0]) == ("SE-JKP-LOUTEST", "lou-21-rc", False)
+    now = dt_util.utcnow().timestamp()  # what the node runs is news; the name it gave itself yields to any other
+    assert f["name"][1] == 1 and all(0 <= now - f[n][1] < 120 for n in ("ver", "meshOnly"))
     assert written["nodes"][NODE]["added"] is None  # evidence never adds
     # the same values again write nothing; a new version waits for the minute
     _alive(hub, sequence=6)
@@ -349,6 +352,124 @@ async def test_a_name_changed_in_home_assistant_is_never_written(hass, config_en
     assert "Kitchen" not in json.dumps(broker.server_book())
     assert broker.server_book()["nodes"][NODE]["f"]["name"][0] == "SE-JKP-RENAMED"
     assert _device(hass, NODE).name_by_user == "Kitchen"
+    await _stop(hass, config_entry)
+
+
+MINE = {"added": 1795000000, "removed": None, "f": {"name": ["My label", 1795000000]}}
+
+
+@pytest.mark.parametrize("at", [0, 1795000000], ids=["a name from before the book", "a dated name"])
+@pytest.mark.parametrize("waits", [(), (3,), (3, 1)], ids=["in time", "after the wait", "after our first write"])
+async def test_a_first_start_keeps_the_owners_name(hass, config_entry, mqtt_client, file_upload_ready, waits, at):
+    """The server sends the alive messages before the list, and the list may be late: the name the
+    node gave itself must not win over the owner's, whenever the list comes."""
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    hub = config_entry.runtime_data
+    broker = Broker(hass, hub)
+    mqtt_client.publish.side_effect = broker.publish
+    hub._on_connect(mqtt_client, None, None, SimpleNamespace(is_failure=False))
+    _alive(hub)
+    await hass.async_block_till_done()
+    for secs in waits:
+        _later(hass, secs)
+        await hass.async_block_till_done()
+    assert len(broker.books) == (1 if waits == (3, 1) else 0)  # no list came: ours is written
+    broker.peer_writes(doc({NODE: {**MINE, "f": {"name": ["My label", at]}}}), int(dt_util.utcnow().timestamp()) + 5)
+    for own in broker.books[:len(waits) // 2]:  # the echo of our own first write can come after it
+        broker.deliver(*own)
+    await _settle(hass)
+    await _settle(hass)
+    kept = ["My label", at or hub_module.BOOK_REAL_TIME]  # one with no date gets the oldest real one
+    assert broker.server_book()["nodes"][NODE]["f"]["name"] == kept
+    assert hub.book_doc["nodes"][NODE]["f"]["name"] == kept
+
+    _alive(hub, sequence=9, name="SE-JKP-RENAMED")  # the node itself is renamed: that is news
+    await hass.async_block_till_done()
+    # another tool that has not seen it yet writes its copy first
+    broker.peer_writes(doc({NODE: {**MINE, "f": {"name": ["My label", at]}}}), hub.book_counter + 1)
+    await _settle(hass)
+    name, renamed_at = broker.server_book()["nodes"][NODE]["f"]["name"]
+    assert name == "SE-JKP-RENAMED" and 0 <= dt_util.utcnow().timestamp() - renamed_at < 120  # learnt now
+    await _stop(hass, config_entry)
+
+
+async def test_an_old_announce_before_the_alive_message_is_no_rename(hass, config_entry, mqtt_client,
+                                                                     file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client,
+                               (doc({SOLAR: MINE}), 1796000000))
+    hub._on_message(None, None, SimpleNamespace(
+        topic=f"mcc/node/{SOLAR}", payload=announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE).encode(), retain=True))
+    _alive(hub, SOLAR, name="SE-JKP-SOLAR-2")  # the name it has had since it was last announced
+    await _settle(hass)
+    await _settle(hass)
+    assert hub.nodes[SOLAR].name == "SE-JKP-SOLAR-2"
+    assert broker.server_book()["nodes"][SOLAR]["f"]["name"] == ["My label", 1795000000]
+    await _stop(hass, config_entry)
+
+
+async def test_a_nodes_own_name_is_kept_up_to_date_and_yields_to_the_owners(hass, config_entry, mqtt_client,
+                                                                            file_upload_ready):
+    """No name from the owner: the newest own name is written, also when it first came in an old
+    announce or was blank. Its time stays so low that the owner's name wins afterwards."""
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    hub._on_message(None, None, SimpleNamespace(
+        topic=f"mcc/node/{SOLAR}", payload=announce_entry(OWNER_SEED, SOLAR_SEED, ANNOUNCE).encode(), retain=True))
+    await hass.async_block_till_done()
+    assert hub.book_doc["nodes"][SOLAR]["f"]["name"] == ["SE-JKP-Solar", 1]
+    _alive(hub, SOLAR, name="SE-JKP-SOLAR-2")
+    await hass.async_block_till_done()
+    assert hub.book_doc["nodes"][SOLAR]["f"]["name"] == ["SE-JKP-SOLAR-2", 2]
+    _alive(hub, SOLAR, name="SE-JKP-SOLAR-3", sequence=9)
+    await hass.async_block_till_done()
+    assert hub.book_doc["nodes"][SOLAR]["f"]["name"] == ["SE-JKP-SOLAR-3", 3]
+    await _settle(hass)
+    broker.peer_writes(doc({SOLAR: MINE}), int(dt_util.utcnow().timestamp()) + 5)
+    await _settle(hass)
+    await _settle(hass)
+    assert broker.server_book()["nodes"][SOLAR]["f"]["name"] == ["My label", 1795000000]
+    await _stop(hass, config_entry)
+
+
+@pytest.mark.parametrize("at", [0, 1795000000], ids=["a name from before the book", "a dated name"])
+async def test_a_blank_name_before_the_real_one_is_no_rename(hass, config_entry, mqtt_client, file_upload_ready, at):
+    label = {**MINE, "f": {"name": ["My label", at]}}
+    hub, broker = await _start(hass, config_entry, mqtt_client, (doc({NODE: label}), 1796000000))
+    _alive(hub, name="")
+    _alive(hub, sequence=6)
+    await _settle(hass)
+    await _settle(hass)
+    assert hub.nodes[NODE].name == "SE-JKP-LOUTEST"
+    assert broker.server_book()["nodes"][NODE]["f"]["name"] == ["My label", at or hub_module.BOOK_REAL_TIME]
+    await _stop(hass, config_entry)
+
+
+@pytest.mark.parametrize("name", [["", 0], [None, 0], [5, 0]])
+async def test_an_undated_name_that_is_no_name_is_not_the_owners(hass, config_entry, mqtt_client, file_upload_ready,
+                                                                 name):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    _alive(hub)
+    await hass.async_block_till_done()
+    broker.peer_writes(doc({NODE: {**MINE, "f": {"name": name}}, SOLAR: {"added": 1, "removed": None}}), 1796000000)
+    await _settle(hass)
+    assert hub.book_doc["nodes"][NODE]["f"]["name"] == ["SE-JKP-LOUTEST", 1]
+    hub.book_load({"doc": doc({NODE: {**MINE, "f": {"name": name}}})})  # nor when it was kept here: replaced
+    _alive(hub, sequence=6)
+    await hass.async_block_till_done()
+    assert hub.book_doc["nodes"][NODE]["f"]["name"] == ["SE-JKP-LOUTEST", 1]
+    await _stop(hass, config_entry)
+
+
+async def test_an_undated_name_kept_here_wins_over_a_peers_own_name(hass, config_entry, mqtt_client,
+                                                                    file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client)
+    hub.book_load({"doc": doc({NODE: {**MINE, "f": {"name": ["My label", 0]}}})})
+    _alive(hub)
+    await hass.async_block_till_done()
+    assert hub.book_doc["nodes"][NODE]["f"]["name"] == ["My label", hub_module.BOOK_REAL_TIME]
+    broker.peer_writes(doc({NODE: {**MINE, "f": {"name": ["SE-JKP-LOUTEST", 1]}}}), 1796000000)
+    await _settle(hass)
+    await _settle(hass)
+    assert broker.server_book()["nodes"][NODE]["f"]["name"] == ["My label", hub_module.BOOK_REAL_TIME]
     await _stop(hass, config_entry)
 
 

@@ -66,6 +66,8 @@ def _of_entry(device: dr.DeviceEntry, entry_id: str) -> bool:
 BOOK_BY = "ha"
 BOOK_WAIT_SECS = 2  # for the retained book after subscribing
 BOOK_WRITE_GAP_SECS = 60
+BOOK_OWN_NAME_AT = 1  # the time of a name the node gave itself: any name the owner gave is later and wins
+BOOK_REAL_TIME = 1_000_000_000  # a name with an older time than this is one a node gave itself
 BOOK_REWRITE_SECS = 30 * 86400  # the server clears a book not written for 180 days
 BOOK_NOT_HEARD_MODEL = "lou node, not heard yet"
 
@@ -123,6 +125,19 @@ def best_catcher(catchers: list[dict], own: dict[str, str]) -> dict | None:
     if not rows:
         return None
     return min(rows, key=lambda c: (c["key"] not in own, _catcher_hops(c), -c["snr"], -c["arrival"]))
+
+
+def _date_names(doc: dict[str, Any]) -> dict[str, Any]:
+    """`doc` with a date on the owner's names that have none (time 0, given before there was a book):
+    the oldest a real one can have, so that they win over a name a node gave itself, in every tool,
+    and still yield to every name given since."""
+    nodes = dict(doc["nodes"])
+    for key, entry in nodes.items():
+        fields = entry.get("f") or {}
+        name = fields.get("name")
+        if book._stamped(name) and name[1] == 0 and isinstance(name[0], str) and name[0]:
+            nodes[key] = {**entry, "f": {**fields, "name": [name[0], BOOK_REAL_TIME]}}
+    return {**doc, "nodes": nodes}
 
 
 def _after(kept: Any, now: int) -> int:
@@ -322,19 +337,25 @@ class LouHub:
     @callback
     def _book_evidence(self, node: NodeState, old: NodeState | None) -> None:
         """`name`, `ver` and `meshOnly` from an alive message or announce, when they change. The
-        name is the node's own: written when the book has none or the node was renamed, so an
-        owner's label from mccontrol is not overwritten by every message. Never sets `added`."""
+        name is the node's own. While the book has no name from the owner it is kept up to date, with
+        the oldest times there are, since the owner's may be in a server's copy that has not come
+        yet. Over a name from the owner it is written only when the node was renamed, with the time
+        now. An announce can be older than the alive message after it, so two names from different
+        sources are no rename. Never sets `added`."""
         entry = self.book_doc["nodes"].get(node.key) or {"added": None, "removed": None, "f": {}}
         fields = entry.get("f") if isinstance(entry.get("f"), dict) else {}
         now = int(time.time())
         learned: dict[str, Any] = {}
-        if node.name and ("name" not in fields or (old is not None and old.name != node.name)):
+        kept = fields.get("name")
+        own = not book._stamped(kept) or kept[1] < BOOK_REAL_TIME
+        renamed = old is not None and old.source == node.source and old.name not in ("", node.name)
+        if node.name and (own or renamed):
             learned["name"] = node.name
         if node.version:
             learned["ver"] = node.version
         learned["meshOnly"] = node.source == SOURCE_ANNOUNCE
         changed = {
-            name: [value, _after(fields.get(name), now)]
+            name: [value, _after(fields.get(name), BOOK_OWN_NAME_AT if name == "name" and own else now)]
             for name, value in learned.items()
             if not (book._stamped(fields.get(name)) and fields[name][0] == value)
         }
@@ -430,7 +451,7 @@ class LouHub:
         if doc is None:
             self.book_schedule()
             return
-        self.book_set(book.merge(self.book_doc, doc))
+        self.book_set(book.merge(self.book_doc, _date_names(doc)))
 
     def book_needs_write(self, now: float) -> bool:
         server = self.book_server
@@ -516,7 +537,7 @@ class LouHub:
     def book_load(self, data: dict[str, Any] | None) -> None:
         if not data or not isinstance(data.get("doc"), dict) or not isinstance(data["doc"].get("nodes"), dict):
             return
-        self.book_doc = book.clean(data["doc"])
+        self.book_doc = _date_names(book.clean(data["doc"]))
         self.book_counter = int(data.get("counter") or 0)
         self.book_last_write = float(data.get("last_write") or 0)
         self.book_written_id = data.get("id")
