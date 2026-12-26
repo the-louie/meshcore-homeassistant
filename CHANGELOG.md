@@ -6,7 +6,7 @@
   your own nodes with Wi-Fi that relays, and the answer comes back the same way. One press is one transmission; nothing is
   sent again by itself. The README has the details under "Nodes without Wi-Fi".
 - The first start with the node list on no longer replaces the names you gave your nodes with the names the nodes give
-  themselves. A name that beta.4 already replaced has to be put back once, in mccontrol.
+  themselves, and neither does a node that is given a new name. A name that beta.4 already replaced has to be put back once, in mccontrol.
 
 ## 0.3.0-beta.4
 

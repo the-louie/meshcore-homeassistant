@@ -341,9 +341,10 @@ class LouHub:
         """`name`, `ver` and `meshOnly` from an alive message or announce, when they change. The
         name is the node's own. While the book has no name from the owner it is kept up to date, with
         the oldest times there are, since the owner's may be in a server's copy that has not come
-        yet. Over a name from the owner it is written only when the node was renamed, with the time
-        now. An announce can be older than the alive message after it, so two names from different
-        sources are no rename. Never sets `added`."""
+        yet. A name from the owner is never written over, the same rule as in mccontrol. One with a
+        real date that is the node's own former name, letter for letter, was not made up by the owner:
+        it follows when the node is renamed. An announce can be older than the alive message after it,
+        so two names from different sources are no rename. Never sets `added`."""
         entry = self.book_doc["nodes"].get(node.key) or {"added": None, "removed": None, "f": {}}
         fields = entry.get("f") if isinstance(entry.get("f"), dict) else {}
         now = int(time.time())
@@ -351,7 +352,7 @@ class LouHub:
         kept = fields.get("name")
         own = not book._stamped(kept) or kept[1] < BOOK_REAL_TIME
         renamed = old is not None and old.source == node.source and old.name not in ("", node.name)
-        if node.name and (own or renamed):
+        if node.name and (own or (renamed and kept[0] == old.name)):
             learned["name"] = node.name
         if node.version:
             learned["ver"] = node.version
