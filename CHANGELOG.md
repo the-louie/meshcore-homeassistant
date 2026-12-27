@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0-beta.5
 
 - Commands to a node without Wi-Fi: **Restart**, **Send advert**, **Read battery now** and `send_command` go through one of
   your own nodes with Wi-Fi that relays, and the answer comes back the same way. One press is one transmission; nothing is
