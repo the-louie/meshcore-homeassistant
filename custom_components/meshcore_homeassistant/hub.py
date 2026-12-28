@@ -400,7 +400,8 @@ class LouHub:
     def _book_device(self, registry: dr.DeviceRegistry, device: dr.DeviceEntry | None, key: str, entry: dict) -> None:
         """A device for a node in the book but not heard since the start: its name and version from
         the book, its entity unavailable until a message from it opens. A node heard before a restart
-        keeps the name it reported: the owner's name in the book is only for one never heard."""
+        keeps the name it reported: the owner's name in the book is only for one never heard. It keeps
+        its version too when the book has none."""
         fields = entry.get("f") if isinstance(entry.get("f"), dict) else {}
         name = fields.get("name", [None])[0] if book._stamped(fields.get("name")) else None
         ver = fields.get("ver", [None])[0] if book._stamped(fields.get("ver")) else None
@@ -408,7 +409,7 @@ class LouHub:
         model = BOOK_NOT_HEARD_MODEL
         if device is not None and device.name and device.model != BOOK_NOT_HEARD_MODEL:
             name, model = device.name, device.model
-        ver = ver if isinstance(ver, str) and ver else None
+        ver = ver if isinstance(ver, str) and ver else device.sw_version if device is not None else None
         if device is None or device.name != name or device.sw_version != ver:
             registry.async_get_or_create(
                 config_entry_id=self.entry_id,

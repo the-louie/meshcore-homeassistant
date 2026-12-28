@@ -25,6 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.meshcore_homeassistant import hub as hub_module
 from custom_components.meshcore_homeassistant import async_remove_config_entry_device
+from custom_components.meshcore_homeassistant import book_store
 from custom_components.meshcore_homeassistant.const import CONF_BOOK, DOMAIN
 from custom_components.meshcore_homeassistant.hub import BOOK_NOT_HEARD_MODEL, LouHub
 from custom_components.meshcore_homeassistant.lou import book, keys, mcc3
@@ -388,6 +389,32 @@ async def test_a_restart_keeps_the_name_the_node_reported(hass, config_entry, mq
     _alive(hub, sequence=9, name="SE-JKP-RENAMED")  # heard again under a new name
     await _settle(hass)
     assert _device(hass, NODE).name == "SE-JKP-RENAMED"
+    await _stop(hass, config_entry)
+
+
+@pytest.mark.parametrize("ver", [None, ["", 1797000000], [7, 1797000000], "lou-22"],
+                         ids=["none", "an empty one", "a number", "no date"])
+async def test_a_restart_keeps_the_version_when_the_list_has_none(hass, config_entry, mqtt_client, file_upload_ready,
+                                                                  ver):
+    """Silent after a restart, a node still runs what it last reported. Our own copy of the list has that
+    too, so it is taken away here (a damaged file): then only the device knows."""
+    hub, _broker = await _start(hass, config_entry, mqtt_client, (doc({NODE: MINE}), 1796000000))
+    assert _device(hass, NODE).sw_version is None  # never heard, and none in the list
+    _alive(hub)
+    await _settle(hass)
+    heard = _device(hass, NODE).sw_version
+    assert heard
+    await _stop(hass, config_entry)
+    listed = {**MINE, "f": {**MINE["f"], **({"ver": ver} if ver is not None else {})}}
+    await book_store(hass, config_entry.entry_id).async_remove()
+    hass.data[DOMAIN]["book_stores"].clear()  # a removed Store still hands out what it had not saved
+    hub, broker = await _start(hass, config_entry, mqtt_client, (doc({NODE: listed}), 1796000001))
+    await _settle(hass)
+    assert NODE not in hub.nodes and _device(hass, NODE).sw_version == heard
+    # and one in the list is still shown
+    broker.peer_writes(doc({NODE: {**MINE, "f": {**MINE["f"], "ver": ["lou-99-arrc", int(time.time())]}}}), hub.book_counter + 1)
+    await hass.async_block_till_done()
+    assert _device(hass, NODE).sw_version == "lou-99-arrc"
     await _stop(hass, config_entry)
 
 

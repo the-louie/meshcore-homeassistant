@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A silent node keeps the version it last reported, also after a restart when the node list has none.
+
 ## 0.3.0-beta.5
 
 - Commands to a node without Wi-Fi: **Restart**, **Send advert**, **Read battery now** and `send_command` go through one of
