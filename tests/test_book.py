@@ -359,6 +359,48 @@ async def test_a_name_changed_in_home_assistant_is_never_written(hass, config_en
 MINE = {"added": 1795000000, "removed": None, "f": {"name": ["My label", 1795000000]}}
 
 
+async def test_a_restart_keeps_the_name_the_node_reported(hass, config_entry, mqtt_client, file_upload_ready):
+    """The operator, 2026-12-28: the name the node reports is the one shown. The owner's name in the
+    list is for a node never heard, and a node without Wi-Fi can be silent for hours after a restart."""
+    listed = (doc({NODE: MINE}), 1796000000)
+    hub, _broker = await _start(hass, config_entry, mqtt_client, listed)
+    assert _device(hass, NODE).name == "My label"  # never heard: the only name there is
+    _alive(hub)
+    await _settle(hass)
+    heard = _device(hass, NODE)
+    assert heard.name == "SE-JKP-LOUTEST" and heard.model != BOOK_NOT_HEARD_MODEL
+    for start in range(2):  # the second one starts from what the first one left
+        await _stop(hass, config_entry)
+        hub, broker = await _start(hass, config_entry, mqtt_client, listed)
+        await _settle(hass)
+        silent = _device(hass, NODE)
+        assert NODE not in hub.nodes and (silent.name, silent.model) == (heard.name, heard.model), start
+        assert hass.states.get(_entity(hass, NODE)).state == "unavailable"
+        assert hub.book_doc["nodes"][NODE]["f"]["name"][0] == "My label"  # the list is the owner's
+    # a newer version in the list is shown, the name still stays, and the device still counts as heard:
+    # marked as never heard here, the next restart would give it the list's name
+    newer = {**MINE, "f": {**MINE["f"], "ver": ["lou-99-arrc", int(time.time())]}}
+    broker.peer_writes(doc({NODE: newer}), hub.book_counter + 1)
+    await hass.async_block_till_done()
+    newer_version = _device(hass, NODE)
+    assert (newer_version.name, newer_version.sw_version) == (heard.name, "lou-99-arrc")
+    assert newer_version.model == heard.model
+    _alive(hub, sequence=9, name="SE-JKP-RENAMED")  # heard again under a new name
+    await _settle(hass)
+    assert _device(hass, NODE).name == "SE-JKP-RENAMED"
+    await _stop(hass, config_entry)
+
+
+async def test_a_node_never_heard_follows_the_list(hass, config_entry, mqtt_client, file_upload_ready):
+    hub, broker = await _start(hass, config_entry, mqtt_client, (doc({NODE: MINE}), 1796000000))
+    renamed = {**MINE, "f": {"name": ["Another label", 1797000000]}}
+    broker.peer_writes(doc({NODE: renamed}), hub.book_counter + 1)
+    await hass.async_block_till_done()
+    device = _device(hass, NODE)
+    assert device.name == "Another label" and device.model == BOOK_NOT_HEARD_MODEL
+    await _stop(hass, config_entry)
+
+
 @pytest.mark.parametrize("at", [0, 1795000000], ids=["a name from before the book", "a dated name"])
 @pytest.mark.parametrize("waits", [(), (3,), (3, 1)], ids=["in time", "after the wait", "after our first write"])
 async def test_a_first_start_keeps_the_owners_name(hass, config_entry, mqtt_client, file_upload_ready, waits, at):

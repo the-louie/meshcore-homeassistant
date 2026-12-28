@@ -7,6 +7,9 @@
   sent again by itself. The README has the details under "Nodes without Wi-Fi".
 - The first start with the node list on no longer replaces the names you gave your nodes with the names the nodes give
   themselves, and neither does a node that is given a new name. A name that beta.4 already replaced has to be put back once, in mccontrol.
+- A device shows the name the node reports, also after a restart of Home Assistant while the node is silent. Your own name from
+  the node list is shown until the node has been heard. After the update from beta.4 a silent node can show the list's name
+  until it is heard again.
 
 ## 0.3.0-beta.4
 
